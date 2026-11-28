@@ -47,7 +47,10 @@ HTML file opened via `file://`: no network requests, no external fonts or CDNs, 
   `docs/ART_PACK_02.md`); `src/ui/living/world/` holds the camera, renderer, procedural placeholder
   sprites and quality presets (`visualPrefs(app.settings)`); `transmission.js` the Decisions in
   motion view; `worldCompare.js` the Lab's side-by-side worlds; `districts/` close-ups;
-  `src/ui/stories/` Foundations stories; `src/ui/institutions/` Policymaker scenes.
+  `src/ui/stories/` Foundations stories; `src/ui/institutions/` Policymaker scenes;
+  `src/ui/mainstreet/` Main Street, Foundations missions played as a town game (`game.js` is pure
+  and reads only `sim.state.ind`/`sim.history`; `town.js` draws; missions listed in `PLAYABLE` in
+  `campaign.js` open there, with the classic dashboard one tap away).
 - `tests/regression.test.mjs` proves the engine reproduces the v0.2 fingerprints in
   `tests/fixtures/engine-v0.2-baseline.json`; only reporting-only indicators may be added.
 - `tools/build.mjs` bundles; missing optional content modules are stubbed with a warning.

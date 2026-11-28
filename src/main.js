@@ -10,6 +10,7 @@ import * as command from './ui/command.js';
 import * as lecturer from './ui/lecturer.js';
 import * as lab from './ui/lab.js';
 import * as practice from './ui/practice.js';
+import * as mainstreet from './ui/mainstreet/index.js';
 import { GLOSSARY } from './content/glossary.js';
 import './engine/ext/index.js';
 import { asset } from './assets/registry.js';
@@ -31,7 +32,7 @@ function boot() {
   app.register('lesson', lessonScreen);
   app.register('embedded', embeddedScreen);
   for (const name of ['setup', 'command', 'historical', 'lab', 'lecturer', 'practice']) app.register(name, comingSoon(name));
-  for (const mod of [command, lecturer, lab, practice]) { try { mod.register?.(app); } catch (e) { console.error(e); } }
+  for (const mod of [command, lecturer, lab, practice, mainstreet]) { try { mod.register?.(app); } catch (e) { console.error(e); } }
 
   // Visual identity follows the screen: command (navy/gold) or foundations (parchment).
   const go = app.go.bind(app);

@@ -12,7 +12,7 @@ const OUT = (process.env.SHOTS || require('os').tmpdir()) + '/';
   const sw = async (tag) => { const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); console.log(tag, w[0] > w[1] + 1 ? 'HSCROLL ' + w : 'ok'); };
   await sw('menu');
   await p.click('.mc-foundations'); await sw('campaign');
-  await p.click('.mission-chip:not(.lesson)'); await p.click('.modal button.primary');
+  await p.click('.mission-chip:not(.lesson)'); if (await p.$('.ms-top')) await p.click('.ms-top >> text=Classic view'); await p.click('.modal button.primary');
   await p.waitForTimeout(300); await sw('game');
   await p.screenshot({ path: OUT + 'mobile-game.png', fullPage: false });
   console.log('ERRORS', JSON.stringify(errs));

@@ -18,7 +18,7 @@ const DEV = process.env.DEVICE || 'iPhone 14';
   const closeModals = async () => { for (let i = 0; i < 5; i++) { const x = await p.$('.overlay .icon-btn'); if (!x) break; await x.click(); await p.waitForTimeout(80); } };
   await p.goto(URL); await p.waitForTimeout(800); await shot('menu');
   await p.click('.mc-foundations'); await p.waitForTimeout(300); await shot('campaign');
-  await p.click('.mission-chip:not(.lesson)'); await p.click('.modal button.primary'); await p.waitForTimeout(500);
+  await p.click('.mission-chip:not(.lesson)'); if (await p.$('.ms-top')) await p.click('.ms-top >> text=Classic view'); await p.click('.modal button.primary'); await p.waitForTimeout(500);
   await shot('foundations');
   await p.evaluate(() => window.scrollTo(0, 900)); await p.waitForTimeout(200); await shot('foundations-scroll');
   await p.goto(URL); await p.waitForTimeout(600);
