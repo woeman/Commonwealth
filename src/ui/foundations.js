@@ -394,6 +394,9 @@ export function foundationsScreen(root, params) {
     const a = sim.policy, b = P(), out = {};
     for (const k of ['purchasesAdj', 'incomeTax', 'transfersAdj', 'cashRate', 'serviceabilityBuffer']) if (Math.abs((b[k] ?? 0) - (a[k] ?? 0)) > 1e-9) out[k] = [a[k], b[k]];
     for (const k of ['infrastructure', 'training', 'research']) if (Math.abs((b.programmes?.[k] ?? 0) - (a.programmes?.[k] ?? 0)) > 1e-9) out['programmes.' + k] = [a.programmes?.[k] ?? 0, b.programmes[k]];
+    for (const k of ['confC', 'confB', 'exports', 'importPrice', 'costs', 'productivity', 'labour']) {
+      if (Math.abs((b.lab?.[k] ?? 0) - (a.lab?.[k] ?? 0)) > 1e-9) out['lab.' + k] = [a.lab?.[k] ?? 0, b.lab[k]];
+    }
     return out;
   };
   /** Re-render everything that depends on the staged decision. */
@@ -600,7 +603,7 @@ export function foundationsScreen(root, params) {
   function chainsForDiff(d) {
     const changes = Object.keys(d).map((k) => ({ key: k, direction: d[k][1] > d[k][0] ? 'up' : 'down' }));
     let ids = [];
-    try { ids = chainFor(changes) || []; } catch { ids = []; }
+    try { ids = chainFor(changes, sim.profile) || []; } catch { ids = []; }
     return ids.map((id) => CHAINS.find((c) => c.id === id)).filter(Boolean);
   }
   function transmission(d, outcome) {
