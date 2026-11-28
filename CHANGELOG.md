@@ -1,0 +1,107 @@
+# Changelog
+
+## 0.3.1 — 2026-11-28 · Interim mobile app
+
+- **Installable home-screen app**: `npm run build:app` wraps the single-file build in `dist/app/`
+  with a web app manifest, icons (`assets/app/`) and a service worker that caches the whole game
+  for offline play after the first visit. `.github/workflows/pages.yml` tests and publishes it to
+  GitHub Pages. The `file://` build is unchanged.
+- **Phone layout** (`src/styles/70-mobile.css`): departments become a swipeable strip under the
+  indicators, the situation room is a bottom sheet (closed by default; open it from the tray
+  button), the time bar stays pinned at the bottom, the title wordmark fits the screen. On tablets
+  and narrow windows the situation room also starts closed. Touch devices get a tap hint instead
+  of keyboard shortcuts.
+- Engine unchanged; all 202 unit tests and 12 browser tests pass.
+
+## 0.3.0 — 2026-11-28 · The Living Commonwealth
+
+- **Persistent world** (`src/world/`): a pure fold over the simulation history turns modelled
+  stocks into development on the painting. Housing follows the dwelling stock, public
+  infrastructure the public capital stock, industry, mining, commerce and logistics private capital
+  times each sector's value added (national proxies at Policymaker level, labelled), renewables
+  the fall in emissions intensity, agriculture productivity (a labelled national proxy). Sites move
+  through planned, foundations, construction, complete, expanding and expanded; they stall when
+  investment stops, stand idle when output falls below built capacity, and public assets age when
+  the capital stock runs down. Pipelines come from approvals, investment ratios and credit, so an
+  announcement does not guarantee a building. Reproducible from equivalent histories, survives
+  save/load, never moved by staged policy; older saves reconstruct from investment flows.
+- **Layered 2.5D renderer** (`src/ui/living/world/`): one camera (smooth zoom and pan, fling,
+  cinematic arcs, region views, home key) shared by terrain effects, routes, ground vehicles,
+  depth-sorted sprites with cast shadows and stage cross-fades, ships, atmosphere, birds and
+  analytical overlays. Industry-specific activity (`src/world/activity.js`) drives mines, farms,
+  factories, ports, ships, tourism, energy, credit and costs separately.
+- **Economic climate**: expansion, slowdown, recession, stagflation (distinct from recession),
+  overheating, commodity boom and downturn, financial stress, each shown where it is felt. No
+  national grey wash; weather (drought, bushfire, cyclone, flood, heatwave) appears only from
+  weather shocks.
+- **Decisions in motion**: after an implemented decision the camera visits the places each channel
+  is felt, separating proposed, implemented, theory, the model's conditional forecast (with vs
+  without the decision), what has actually happened, and shocks in the same period.
+- **Through time**: scrub the history, replay it, compare any quarter with now on a split wipe,
+  and a legacy report of modelled changes, development, decisions and major events, all
+  reconstructed from data. The Laboratory shows the worlds two runs build side by side.
+- **District close-ups** (`src/ui/living/districts/`): suburb, financial district, industrial
+  precinct, mine, port (container and bulk) and farm (crop and pastoral), each drawn from the
+  model with sourced figures, playback and reduced-motion still frames.
+- **Foundations stories** (`src/ui/stories/`): animated stories of households, businesses, banks
+  and government show monetary and fiscal transmission before the AD–AS diagram, sized by the
+  screen's own preview; the graph is one click away throughout.
+- **Policymaker institutional scenes** (`src/ui/institutions/`): brief, skippable scenes for the
+  Treasury, RBA boardroom, Cabinet, Parliament, press conference and emergency briefings, with the
+  real decision papers as text.
+- **Sprite registry** (`src/assets/sprites.js`) with semantic ids, anchors, stages, frames,
+  variables and placement; procedural placeholders until the art arrives;
+  `docs/ART_PACK_02.md` is the commission manifest and replacement base-painting specification.
+- **Visual settings**: Static, Low, Medium, High and Ultra presets; separate ambient, economic
+  activity, atmosphere and cinematic switches; optional auto-focus; reduced motion gives still
+  frames; animation pauses when hidden or off screen.
+- **Engine unchanged**: `tests/regression.test.mjs` reproduces the v0.2 outputs exactly for nine
+  seeded scenarios. Reporting-only indicators were added (private and public capital indices,
+  emissions intensity, industry value added and state unemployment and population in the record).
+- Phone layout: the top indicator ticker and time controls no longer cause horizontal scrolling.
+
+## 0.2.0 — 2026-11-27 · Artistic overhaul (Art Pack 01)
+
+- Art Pack 01 integrated: `assets/branding/commonwealth-splash.webp` and
+  `assets/maps/australia-living-economy.webp`, declared in a central asset registry
+  (`src/assets/manifest.js`, `registry.js`) and embedded in the single-file release by the build
+  (`--no-embed` writes a lean build that loads `assets/` from disk). Every screen falls back cleanly
+  when art is missing.
+- Design system from the paintings: midnight navy, deep ocean teal, eucalyptus, antique gold,
+  sandstone, burnt ochre, ivory and parchment tokens; embedded OFL typefaces (Cinzel, Cormorant
+  Garamond, Marcellus); Deco components for buttons, dialogues, toasts, tabs, panels, documents,
+  event cards and tooltips; engraved line icons.
+- Cinematic main menu: full-viewport painting with slow camera drift, pointer parallax, sunbeams,
+  cloud shadow and motes; gold-leaf wordmark and the tagline; Academy & Archives submenu for the
+  Laboratory, Lecturer Studio, Practice Room and Encyclopaedia; dissolve transition into each screen.
+- Living Australian Economy: interactive painting at the centre of Policymaker and Commonwealth,
+  with 15 calibrated sector hotspots showing live national/industry figures, and a Canvas layer
+  (ships, freight trains, smoke, construction, traffic, city glow, trade routes, clouds, seasonal and
+  economic lighting, regional warnings) driven by simulation signals (`src/ui/living/signals.js`).
+- Operations centre rebuilt around the map: indicator top bar, collapsible department rail,
+  departments open as dossiers over the map, a collapsible situation room (pending decisions,
+  developments, risks, adviser recommendations, illustrative citizen voices) and a bottom bar with
+  time controls, analysis and a historical timeline strip.
+- Foundations reordered as event → human consequences → decision → simulated outcome → explanation
+  → graph; diagrams stay open and prominent whenever a lecturer activity or mission requires them.
+- `docs/ART_ASSET_MANIFEST.md`: art-direction bible and prioritised manifest for the next packs.
+- Tests: 147 automated tests (8 new for the living-map signals), 12 browser tests, e2e suites.
+
+## 0.1.0 — 2026-11-27
+
+First playable build.
+
+- Engine: quarterly AD–AS model with Keynesian fixed-point AD, kinked convex Phillips-curve SRAS,
+  Cobb–Douglas potential output with human and public capital, adaptive anchored expectations,
+  lagged interest-rate transmission, Taylor-type RBA rule and alternative regimes, floating AUD,
+  federal budget by category with a full income-tax schedule, housing, banking, demography, an event
+  library with endogenous crisis detection, sovereign debt restructuring, counter-based seeded shocks,
+  save/load and branching. Extensions for 8 states, 19 industries, household distribution and politics.
+- Foundations: 11-module campaign, 14 missions, 5 guided lessons, free play, model-derived predictions
+  with misconception feedback, transmission chains at three explanation levels, report cards.
+- Policymaker and Commonwealth: setup with roles and seven starts, 17 departments, six historical
+  scenarios.
+- Teaching: Lecturer Studio with 15 presets, standalone HTML export, worksheet, marking guide and class
+  results import; Economic Laboratory; Practice Room.
+- Reference: 100-term glossary, 34-article encyclopaedia, generated profile and parameter tables.
+- Tests: 139 automated tests (all passing) plus Playwright browser tests under file://.

@@ -1,0 +1,109 @@
+/* ---------- Foundations: animated economic stories (src/ui/stories/) ----------
+   A miniature Art Deco town on parchment. The canvas holds only pictures; every word is HTML laid
+   over it (.story-overlay) or beside it (.story-caption). Prefix: story-. */
+
+.story {
+  --story-rule: color-mix(in srgb, var(--gold) 55%, var(--line));
+  --story-paper: color-mix(in srgb, var(--panel) 88%, #fffdf6);
+  position: relative; display: flex; flex-direction: column; gap: 12px;
+  padding: 16px 18px 14px; margin: 0 0 16px; border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--story-paper), var(--panel-2));
+  border: 1px solid var(--story-rule);
+  box-shadow: inset 0 0 0 4px var(--story-paper), inset 0 0 0 5px color-mix(in srgb, var(--gold) 28%, transparent);
+  min-width: 0;
+}
+.story-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.story-head .kicker { font-family: var(--font-label); letter-spacing: .2em; text-transform: uppercase; font-size: .7rem; color: var(--gold); }
+.story-title { margin: 0; font-family: var(--font-serif); font-weight: 600; font-size: 1.32rem; line-height: 1.15; color: var(--ink); flex: 1 1 260px; }
+.story-chains { display: flex; gap: 6px; flex-wrap: wrap; }
+.story-chain.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+
+.story-body { display: flex; flex-direction: column; gap: 14px; }
+.story-fig { margin: 0; min-width: 0; }
+.story-stage {
+  position: relative; width: 100%; aspect-ratio: 960 / 440; border-radius: 3px; overflow: hidden;
+  background: linear-gradient(180deg, #f3ead2, #d4b48a);
+  border: 1px solid var(--story-rule); outline: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); outline-offset: 3px;
+  box-shadow: 0 6px 18px rgba(70, 50, 15, .16);
+}
+.story-stage:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.story-canvas { display: block; width: 100%; height: 100%; }
+.story-overlay { position: absolute; inset: 0; pointer-events: none; }
+.story-label {
+  position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 3px;
+  opacity: .62; transition: opacity .35s var(--ease);
+}
+.story-label.on { opacity: 1; z-index: 2; }
+.story-label.al { transform: translate(-30%, -100%); align-items: flex-start; }
+.story-label.ar { transform: translate(-75%, -100%); align-items: flex-end; }
+.story-label.below { transform: translate(-50%, 0); }
+.story-label.below.al { transform: translate(-30%, 0); }
+.story-name {
+  font-family: var(--font-label); font-size: clamp(.56rem, 1.15vw, .74rem); letter-spacing: .14em; text-transform: uppercase;
+  color: #1a1d24; background: rgba(251, 246, 232, .86); border: 1px solid rgba(138, 106, 44, .45); padding: 1px 7px 0; border-radius: 2px; white-space: nowrap;
+}
+.story-label.on .story-name { background: #fbf6e8; border-color: #8a6a2c; box-shadow: 0 2px 6px rgba(70, 50, 15, .2); }
+.story-tag {
+  font-family: var(--font-sans); font-size: clamp(.6rem, 1.2vw, .8rem); font-weight: 600; white-space: nowrap; line-height: 1.25;
+  padding: 2px 8px; border-radius: 10px; color: #fbf6e8; background: #13243a; box-shadow: 0 2px 8px rgba(8, 17, 29, .3);
+}
+.story-tag b { font-weight: 500; opacity: .85; }
+/* model values are neutral navy: the arrow gives the direction, without judging it good or bad */
+.story-tag.flat { background: #5a5a52; }
+.story-tag.theory { background: #fbf6e8; color: #13243a; border: 1px dashed #8a6a2c; box-shadow: none; }
+
+.story-fallback { position: absolute; inset: 0; padding: 14px 18px; overflow: auto; background: var(--story-paper); font-size: .95rem; }
+.story-fallback[hidden] { display: none; }
+.story-nocanvas .story-canvas, .story-nocanvas .story-overlay { display: none; }
+.story-nocanvas .story-stage { aspect-ratio: auto; min-height: 120px; }
+.story-nocanvas .story-fallback { position: static; }
+
+.story-side { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(200px, 1fr); gap: 18px; align-items: start; min-width: 0; }
+.story-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.story-step {
+  width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer;
+  font: inherit; font-size: .88rem; color: var(--ink-2); background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 3px 6px;
+}
+.story-step:hover { background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.story-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.story-n {
+  flex: 0 0 auto; width: 20px; height: 20px; display: grid; place-items: center; font-family: var(--font-display); font-size: .7rem;
+  border: 1px solid var(--story-rule); border-radius: 50%; color: var(--gold); background: var(--story-paper);
+}
+.story-step.done .story-n { background: color-mix(in srgb, var(--gold) 22%, var(--story-paper)); }
+.story-step.on { color: var(--ink); font-weight: 600; border-color: var(--story-rule); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.story-step.on .story-n { background: var(--gold); color: var(--panel); border-color: var(--gold); }
+
+.story-caption { min-width: 0; }
+.story-steps { border-left: 1px solid var(--line); padding-left: 12px; }
+.story-caption h4 { margin: 2px 0 6px; font-family: var(--font-serif); font-size: 1.15rem; font-weight: 600; color: var(--ink); }
+.story-count { margin: 0; }
+.story-caption p { margin: 0 0 8px; line-height: 1.45; font-size: .98rem; }
+.story-k { display: block; font-family: var(--font-label); font-size: .66rem; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 1px; }
+.story-expect { color: var(--ink); }
+.story-model { padding: 6px 10px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); color: var(--ink-2); border-radius: 0 3px 3px 0; }
+.story-model.theory { border-left-style: dashed; border-left-color: var(--gold); background: transparent; }
+.story-note { color: var(--ink-3); font-style: italic; }
+
+.story-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.story-spacer { flex: 1 1 auto; }
+.story-foot { margin: 0; }
+
+/* the story inside the transmission modal: a little more room for the picture */
+.transmission .story { box-shadow: none; padding: 12px 12px 10px; }
+
+@media (max-width: 860px) {
+  .story-side { grid-template-columns: 1fr; }
+  .story-steps { flex-direction: row; flex-wrap: wrap; border-left: 0; padding-left: 0; order: -1; }
+  .story-step { width: auto; }
+  .story-step span:not(.story-n) { display: none; }
+  .story-step.on span:not(.story-n) { display: inline; }
+  .story-label:not(.on) .story-name { display: none; }
+  .story-spacer { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .story-label { transition: none; } }
+:root[data-motion="reduced"] .story-label { transition: none; }
+
+/* Foundations integration: the sub-heading between the story and the diagram explanation */
+.fd-explain-sub { margin: 4px 0 6px; font-family: var(--font-label); font-weight: 400; font-size: .78rem; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+.transmission .chain-all { margin: 16px 0 8px; font-family: var(--font-serif); font-weight: 600; }

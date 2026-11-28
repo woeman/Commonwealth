@@ -1,0 +1,74 @@
+/* ==========================================================================
+   PHONES (interim installable app): departments become a swipeable strip,
+   the situation room a bottom sheet, the time bar stays in reach.
+   Loaded last so it overrides the narrow-window rules in 35-shell.
+   ========================================================================== */
+html { -webkit-text-size-adjust: 100%; }
+button, a, input, select { touch-action: manipulation; }
+:root[data-standalone] body { overscroll-behavior-y: none; }
+
+@media (max-width: 760px) {
+  /* title screen: keep the wordmark inside the screen */
+  .cw-wordmark .c1 { font-size: 7.2vw; letter-spacing: .06em; margin-right: -.06em; }
+  .cw-wordmark .c2 { font-size: .68rem; letter-spacing: .32em; margin-right: -.32em; gap: 8px; margin-top: 10px; }
+  .cw-rule { width: 28px; }
+
+  /* operations centre */
+  .cx-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .cx-rail {
+    display: flex; flex-direction: row; align-items: stretch; overflow-x: auto; overflow-y: hidden; padding: 0 4px;
+    border-right: 0; border-bottom: 1px solid rgba(196, 154, 76, .3); scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .cx-rail::-webkit-scrollbar { display: none; }
+  .cx-rail-toggle { display: none; }
+  .cx-rail-grp { display: flex; margin: 0; padding: 0 2px; border-right: 1px solid rgba(196, 154, 76, .18); }
+  .cx-rail-grp:last-child { border-right: 0; }
+  .cx-rail-title, .rail-min .cx-rail-title { display: none; }
+  .cx-rail-item, .rail-min .cx-rail-item {
+    flex-direction: column; justify-content: center; gap: 3px; width: 64px; min-height: 54px; padding: 6px 2px; scroll-snap-align: start;
+  }
+  .cx-rail-item .lab, .rail-min .cx-rail-item .lab {
+    position: static; width: auto; height: auto; clip: auto; max-width: 60px; font-size: .62rem; letter-spacing: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
+  }
+  .cx-rail-item.on::before { left: 6px; right: 6px; top: auto; bottom: 0; width: auto; height: 3px; }
+
+  .cx-stage { min-height: 70vh; }
+  .cx-main.cx-dossier { padding: 0 12px 32px; border-left: 0; border-right: 0; border-radius: 0; animation: none; }
+  .cx-dossier-bar { margin: 0 -12px 12px; padding: 8px 12px; }
+  .cx-dept-head h2 { font-size: 1.35rem; }
+  .cx-main table { display: block; max-width: 100%; overflow-x: auto; }
+
+  /* situation room: a bottom sheet, closed by default, opened from the time bar */
+  .cx-side, .cx-shell:not(.side-min) .cx-side {
+    position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 78vh; transform: none; z-index: 60;
+    border-left: 0; border-top: 1px solid rgba(196, 154, 76, .6); border-radius: 12px 12px 0 0;
+    box-shadow: 0 -18px 50px rgba(0, 0, 0, .6); transition: none;
+  }
+  .cx-shell.side-min .cx-side { display: none; }
+  .cx-shell:not(.side-min)::after { content: ""; position: fixed; inset: 0; z-index: 55; background: rgba(4, 9, 16, .55); }
+  .cx-side-head { padding: 12px 14px 10px 18px; }
+  .cx-side-head::before { content: ""; position: absolute; left: 50%; top: 5px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: rgba(196, 154, 76, .45); }
+  .cx-side-toggle { width: 40px; height: 36px; transform: rotate(-90deg); }
+  .cx-side-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 16px; }
+
+  /* time bar stays reachable while a long dossier scrolls */
+  .cx-bottom { position: sticky; bottom: 0; z-index: 40; display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+  .cx-bot-l { flex: 0 0 auto; gap: 4px; flex-wrap: nowrap; }
+  .cx-bot-l .cx-botbtn + .cx-botbtn, .cx-bot-r, .cx-speed, .cx-ap { display: none; }
+  .cx-botbtn span:not(.cx-count) { display: none; }
+  .cx-time { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; min-width: 0; }
+  .cx-advance { flex: 1 1 auto; min-width: 0; padding-left: 10px; padding-right: 10px; }
+  .cx-advance .cx-adv-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toasts { bottom: 74px; }
+
+  /* bigger touch targets */
+  .cx-icobtn { width: 42px; height: 42px; }
+  .tab, .cx-tab { min-height: 40px; }
+  input[type=range] { min-height: 32px; }
+}
+@media (max-width: 760px) {
+  .cx-year { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+  .cx-advance .cx-adv-t { letter-spacing: .08em; }
+}
