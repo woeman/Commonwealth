@@ -72,3 +72,21 @@ button, a, input, select { touch-action: manipulation; }
   .cx-year { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
   .cx-advance .cx-adv-t { letter-spacing: .08em; }
 }
+/* landscape phones: let the stage fill the screen once the top bar scrolls away */
+@media (max-width: 760px) and (max-height: 500px) and (orientation: landscape) {
+  .cx-stage { min-height: calc(100vh - 58px); }
+  /* one-row top bar and a slimmer department strip leave more of the screen to the map */
+  .cx-top { flex-wrap: nowrap; padding: 2px 6px; }
+  .cx-ticker { order: 0; flex: 1 1 auto; flex-basis: auto; }
+  .cx-tick { min-width: 84px; padding: 2px 8px; }
+  .cx-date { min-width: 0; padding: 0 10px; }
+  .cx-brand { display: none; }
+  .cx-rail-item, .rail-min .cx-rail-item { min-height: 40px; flex-direction: row; gap: 6px; width: auto; padding: 4px 8px; }
+  .cx-rail-item .lab, .rail-min .cx-rail-item .lab { max-width: 92px; }
+}
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  /* toasts are notices, not controls: compact, and taps pass through to the map beneath */
+  #toasts { left: 8px; right: 8px; max-width: none; align-items: center; pointer-events: none; }
+  .toast { font-size: .8rem; line-height: 1.35; padding: 7px 12px 7px 26px; max-width: 100%; }
+  .toast::before { left: 9px; }
+}
