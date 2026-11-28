@@ -173,7 +173,7 @@ function commandScreen(root, params, app) {
     if (!sim) { setTimeout(() => app.go('setup', { profile: 'policymaker' })); return; }
   }
   const cmd = (sim.scenario.cmd = sim.scenario.cmd || { role: roleOf(sim), autopause: true });
-  const ui = { dept: params.dept || 'nation', railOpen: store.get('cw.ui.rail', true) !== false, sideOpen: !(typeof matchMedia === 'function' && matchMedia('(max-width: 1100px)').matches) && store.get('cw.ui.side', true) !== false, playing: false, timer: null, speed: app.settings.speed || 1, autopause: cmd.autopause !== false, undo: [], hooks: [], storeWarned: false };
+  const ui = { dept: params.dept || 'nation', railOpen: store.get('cw.ui.rail', true) !== false, sideOpen: !(typeof matchMedia === 'function' && matchMedia('(max-width: 1100px)').matches) && store.get('cw.ui.side', true) !== false, playing: false, timer: null, speed: app.settings.speed || 1, autopause: cmd.autopause !== false, undo: [], hooks: [], storeWarned: false, flashCard: null, flashHeld: null, flashSeq: 0 };
   const avail = (id) => (id === 'nation' ? true : id === 'map' || id === 'industries' ? !!sim.state.regions : id === 'households' ? !!sim.state.households : id === 'politics' ? !!sim.state.politics : true);
 
   const cx = {
@@ -347,18 +347,29 @@ function commandScreen(root, params, app) {
     const ok = store.set('cw.autosave', { kind: 'command', name: sim.scenario.title, save: sim.serialize() });
     if (!ok && !ui.storeWarned) { ui.storeWarned = true; toast('Autosave failed: browser storage is full. Use Save → download.', 'warn'); }
   };
-  const flash = (items) => {
+  // One breaking-news card at a time. A card still open when newer news arrives is closed and its
+  // items carried into the new card, so cards never stack over each other (or over the controls).
+  const flash = (incoming) => {
+    const prev = ui.flashCard && ui.flashCard.box.isConnected ? ui.flashCard : null;
+    const items = mergeFlash(prev?.items, incoming);
+    if (prev) { ui.flashCard = null; prev.close(); }
     const majors = items.news.filter((n) => n.major);
     const parts = [];
     if (majors.length) parts.push(...majors.map((n) => h('article', { class: 'cx-flash-item' }, h('span', { class: 'kicker' }, sim.dateLabel(n.t)), h('h3', null, n.headline || n.title), n.body ? h('p', null, n.body) : null, n.teach ? h('p', { class: 'cx-teach' }, n.teach) : null)));
-    if (items.election) {
-      const e = items.election;
+    for (const e of items.elections) {
       parts.push(h('article', { class: 'cx-flash-item' }, h('span', { class: 'kicker' }, 'Federal election'), h('h3', null, e.won ? 'The government is re-elected' : 'The government is defeated'), h('p', null, `Two-party-preferred vote ${e.tpp.toFixed(1)}%; ${e.house.gov} of 150 House seats.`), !e.won ? h('p', null, 'You continue as the incoming government: the game does not end.') : null));
     }
     if (!parts.length) return false;
     sound('warn', app);
-    modal(h('div', { class: 'cx-flash' }, parts, h('div', { class: 'row end' }, h('button', { class: 'btn primary', 'data-autofocus': true, onClick: (e) => e.target.closest('.overlay')?.querySelector('.icon-btn')?.click() }, 'Return to the operations centre'))), { title: majors.length ? 'Breaking news' : 'Election result' });
+    const card = modal(h('div', { class: 'cx-flash' }, parts, h('div', { class: 'row end' }, h('button', { class: 'btn primary', 'data-autofocus': true, onClick: (e) => e.target.closest('.overlay')?.querySelector('.icon-btn')?.click() }, 'Return to the operations centre'))), { title: majors.length ? 'Breaking news' : 'Election result', onClose: () => { if (ui.flashCard === card) ui.flashCard = null; } });
+    card.items = items; ui.flashCard = card;
     return true;
+  };
+  const mergeFlash = (a, b) => {
+    const news = [...(a?.news || [])]; for (const n of b?.news || []) if (!news.includes(n)) news.push(n);
+    const elections = [...(a?.elections || (a?.election ? [a.election] : []))];
+    for (const e of b?.elections || (b?.election ? [b.election] : [])) if (!elections.includes(e)) elections.push(e);
+    return { news, elections };
   };
   const step = () => {
     const res = advanceQuarter(sim);
@@ -388,7 +399,15 @@ function commandScreen(root, params, app) {
     } catch (e) { console.error(e); toast('Simulation error: ' + e.message); }
     sound('advance', app);
     afterAdvance();
-    present(fromT, acc, false).then(() => { if (ui.autopause || n === 1) flash(acc); });
+    // A newer advance supersedes this one's institutional scene; its news then waits and is shown
+    // with the newer advance's card rather than popping up underneath it.
+    const seq = ++ui.flashSeq;
+    if (ui.autopause || n === 1) ui.flashHeld = mergeFlash(ui.flashHeld, acc);
+    present(fromT, acc, false).then(() => {
+      if (seq !== ui.flashSeq) return;
+      const held = ui.flashHeld; ui.flashHeld = null;
+      if (held) flash(held);
+    });
   };
   const play = () => {
     ui.playing = true; renderTopTools();
@@ -399,7 +418,7 @@ function commandScreen(root, params, app) {
       try { r = step(); } catch (e) { console.error(e); pause(); return; }
       afterAdvance();
       present(fromT, { news: r.news, bills: r.bill ? [r.bill] : [], rba: r.rba || null }, true);
-      if (ui.autopause && (r.news.some((x) => x.major) || r.election)) { pause(); flash(r); return; }
+      if (ui.autopause && (r.news.some((x) => x.major) || r.election)) { pause(); ui.flashSeq++; const held = ui.flashHeld; ui.flashHeld = null; flash(mergeFlash(held, r)); return; }
       ui.timer = setTimeout(loop, (prefersReducedMotion(app.settings) ? 1400 : 1200) / ui.speed);
     };
     ui.timer = setTimeout(loop, 300);

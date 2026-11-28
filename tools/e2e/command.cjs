@@ -6,7 +6,14 @@ const URL = 'file://' + path.resolve(__dirname, '../../dist/commonwealth.html');
 const DEPTS = ['overview', 'treasury', 'rba', 'housing', 'trade', 'population', 'structural', 'stats', 'advisers', 'map', 'industries', 'households', 'politics', 'strategy', 'records', 'lab', 'timelines'];
 
 async function closeModals(p) {
-  for (let i = 0; i < 5; i++) { const b = await p.$('.overlay .icon-btn'); if (!b) break; await b.click(); await p.waitForTimeout(80); }
+  // Close from the top down; report stacked dialogs (breaking-news cards must never pile up).
+  for (let i = 0; i < 5; i++) {
+    const titles = await p.$$eval('.overlay', (l) => l.map((o) => o.querySelector('.modal-head h2')?.textContent || '?'));
+    if (!titles.length) break;
+    if (titles.length > 1) console.log('STACKED DIALOGS', JSON.stringify(titles));
+    const b = (await p.$$('.overlay .icon-btn')).pop(); if (!b) break;
+    await b.click(); await p.waitForTimeout(80);
+  }
 }
 async function hscroll(p, tag) {
   const w = await p.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
