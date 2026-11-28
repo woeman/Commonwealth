@@ -202,10 +202,14 @@ export function livingMap(cx) {
     h('option', { value: '' }, 'Go to…'), VIEWS.map((v) => h('option', { value: v.id }, v.label)));
   const timeBtn = h('button', { class: 'lm-ctl lm-ctl-time', type: 'button', 'aria-expanded': 'false', 'data-test': 'lm-time', onClick: () => toggleTime() }, 'Through time');
   const txBtn = h('button', { class: 'lm-ctl lm-ctl-tx', type: 'button', 'data-test': 'lm-tx-open', onClick: () => openDecisions() }, 'Decisions in motion');
-  const controls = h('div', { class: 'lm-controls' },
-    h('div', { class: 'lm-ctl-group lm-zoom', role: 'group', 'aria-label': 'Camera' }, zoomIn, zoomOut, zoomReset, viewSel),
+  // small stages: overlays, Go to and the view buttons fold into one Map options panel
+  const optsBtn = h('button', { class: 'lm-ctl lm-ctl-sq lm-ctl-more', type: 'button', 'aria-label': 'Map options', title: 'Map options', 'aria-expanded': 'false', 'aria-controls': `lm-opts-${n}`, 'data-test': 'lm-opts', onClick: () => toggleOpts() },
+    h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: 'M2.5 4h11M2.5 8h11M2.5 12h11' })));
+  const zoomGroup = h('div', { class: 'lm-ctl-group lm-zoom', role: 'group', 'aria-label': 'Camera' }, zoomIn, zoomOut, zoomReset, viewSel, optsBtn);
+  const optsPanel = h('div', { class: 'lm-opts', id: `lm-opts-${n}` },
     ovGroup,
     h('div', { class: 'lm-ctl-group lm-ctl-stack' }, legendBtn, mapBtn, timeBtn, txBtn));
+  const controls = h('div', { class: 'lm-controls' }, zoomGroup, optsPanel);
   const legend = h('div', { class: 'lm-legend', id: `lm-legend-${n}`, hidden: true });
   const note = h('div', { class: 'lm-note' }, 'Artistic impression, not to scale. Figures are model values; building counts are illustrative.');
   const climateEl = h('div', { class: 'lm-climate', 'aria-live': 'polite' });
@@ -240,14 +244,23 @@ export function livingMap(cx) {
     const b = h('button', {
       class: 'lm-pin', type: 'button', dataset: { id: hs.id },
       'aria-label': `${hs.name}: ${hs.cat}. Open details.`, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': cardId,
-      onClick: (e) => { e.stopPropagation(); toggleCard(hs.id, b); },
-      onPointerenter: () => showTip(hs.id, b), onPointerleave: () => hideTip(),
-      onFocus: () => showTip(hs.id, b), onBlur: () => hideTip(),
+      onClick: (e) => {
+        e.stopPropagation();
+        // on touch, overlapping medallions resolve to the one whose centre is nearest the finger
+        let id = hs.id;
+        if (lastPtr !== 'mouse' && e.detail) { const [px, py] = localXY(e.clientX, e.clientY); id = nearestPin(px, py, TAP_REACH * 1.5) || hs.id; }
+        toggleCard(id, pinEls[id]);
+      },
+      onPointerenter: (e) => { if (e.pointerType === 'mouse' && canHover()) showTip(hs.id, b); }, onPointerleave: () => hideTip(),
+      onFocus: () => { if (keyboardFocus(b)) showTip(hs.id, b); }, onBlur: () => hideTip(),
     }, medallion(hs.glyph), h('span', { class: 'lm-pin-label' }, hs.name));
     pinEls[hs.id] = b;
     pins.appendChild(b);
   }
   const HS = Object.fromEntries(HOTSPOTS.map((x) => [x.id, x]));
+  // tooltips follow the mouse or the keyboard; a tap opens the card instead (no tip left stranded)
+  const canHover = () => { try { return !matchMedia('(hover: none)').matches; } catch { return true; } };
+  function keyboardFocus(node) { try { return node.matches(':focus-visible'); } catch { return lastPtr === 'mouse'; } }
 
   // ---------------- layout and view
   function applyView() {
@@ -271,7 +284,7 @@ export function livingMap(cx) {
     else cam.set(v);
   }
   const zoomAt = (factor, px, py, animate) => cam.zoomAt(factor, px, py, animate);
-  const zoomBy = (f) => zoomAt(f, W / 2, H / 2, true);
+  const zoomBy = (f) => zoomAt(f, (W - cam.inset.right) / 2, (H - cam.inset.bottom) / 2, true);
 
   function resize() {
     const r = viewport.getBoundingClientRect();
@@ -280,24 +293,71 @@ export function livingMap(cx) {
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
     cam.resize(W, H);
+    el.style.setProperty('--lm-h', Math.round(H) + 'px');
+    if (el.classList.contains('lm-opts-open') && !phoneControls()) toggleOpts(false);
     applyView();
+    if (openId && (sheetMode() || null) !== dockedMode) dockCard(openId);
     kick(true);
   }
 
   // ---------------- pointer and keyboard
-  let drag = null;
+  // One finger (or the mouse) drags with inertia; two fingers pinch-zoom about their midpoint and pan
+  // together. A touch that starts on a marker can still drag or pinch: the marker's click is then
+  // swallowed. A tap that misses every marker opens the nearest one within reach (small screens put
+  // the medallions close together), otherwise it closes the open card.
+  const ptrs = new Map();
+  let drag = null, pinch = null, lastPtr = 'mouse', swallowAt = 0;
+  const TAP_REACH = 30;
+  const localXY = (x, y) => { const r = viewport.getBoundingClientRect(); return [x - r.left, y - r.top]; };
+  function pinchState() {
+    const [a, b] = [...ptrs.values()];
+    const [mx, my] = localXY((a.x + b.x) / 2, (a.y + b.y) / 2);
+    return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), mx, my };
+  }
+  function nearestPin(px, py, reach) {
+    if (!hasArt) return null;
+    let best = null, bd = reach;
+    for (const hs of HOTSPOTS) {
+      const [sx, sy] = cam.toScreen(hs.pos[0], hs.pos[1]);
+      const d = Math.hypot(sx - px, sy - py);
+      if (d < bd) { bd = d; best = hs.id; }
+    }
+    return best;
+  }
   viewport.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('.lm-pin, .lm-warn')) return;
+    lastPtr = e.pointerType || 'mouse';
+    if (lastPtr === 'mouse' && e.button !== 0) return;
+    const onMarker = !!e.target.closest('.lm-pin, .lm-warn');
+    if (onMarker && lastPtr === 'mouse') return;
     cam.stop();
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, lt: performance.now(), vx: 0, vy: 0, moved: false };
-    viewport.setPointerCapture?.(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!onMarker) viewport.setPointerCapture?.(e.pointerId);
+    if (ptrs.size === 1) {
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, lt: performance.now(), vx: 0, vy: 0, moved: false, marker: onMarker };
+    } else if (ptrs.size === 2 && hasArt) {
+      pinch = pinchState();
+      if (drag) drag.moved = true;
+      hideTip();
+      el.classList.add('lm-dragging');
+    }
   });
   viewport.addEventListener('pointermove', (e) => {
+    const p = ptrs.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pinch && ptrs.size >= 2) {
+      const q = pinchState();
+      cam.pinchTo(q.d / pinch.d, pinch.mx, pinch.my, q.mx, q.my);
+      pinch = q;
+      if (compare) placeWipe();
+      return;
+    }
     if (!drag || drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved && Math.hypot(dx, dy) < (lastPtr === 'mouse' ? 4 : 8)) return;
     drag.moved = true;
     el.classList.add('lm-dragging');
+    hideTip();
     const now = performance.now(), ddt = Math.max(1, now - drag.lt);
     drag.vx = 0.7 * drag.vx + 0.3 * (e.clientX - drag.lx) / ddt; drag.vy = 0.7 * drag.vy + 0.3 * (e.clientY - drag.ly) / ddt;
     cam.panBy(e.clientX - drag.lx, e.clientY - drag.ly);
@@ -305,15 +365,37 @@ export function livingMap(cx) {
     if (compare) placeWipe();
   });
   const endDrag = (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const wasClick = !drag.moved;
-    if (drag.moved && performance.now() - drag.lt < 80) cam.fling(drag.vx, drag.vy);
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if (pinch) {
+      if (ptrs.size >= 2) { pinch = pinchState(); return; }
+      pinch = null;
+      if (ptrs.size === 1) {   // carry on dragging with the finger that stays down, without a fling
+        const [[id, p]] = [...ptrs.entries()];
+        drag = { id, x: p.x, y: p.y, lx: p.x, ly: p.y, lt: performance.now(), vx: 0, vy: 0, moved: true, marker: drag?.marker };
+        return;
+      }
+    }
+    if (!drag || ptrs.size) return;
+    const wasTap = !drag.moved && e.type === 'pointerup';
+    if (drag.moved && performance.now() - drag.lt < 80 && e.type === 'pointerup') cam.fling(drag.vx, drag.vy);
+    if (drag.moved && drag.marker) swallowAt = performance.now();
+    const marker = drag.marker;
     drag = null;
     el.classList.remove('lm-dragging');
-    if (wasClick && openId) closeCard(false);
+    if (!wasTap || marker) return;
+    if (el.classList.contains('lm-opts-open')) { toggleOpts(false); return; }
+    const [px, py] = localXY(e.clientX, e.clientY);
+    const near = lastPtr !== 'mouse' && nearestPin(px, py, TAP_REACH);
+    if (near) { toggleCard(near, pinEls[near]); return; }
+    if (openId) closeCard(false);
   };
   viewport.addEventListener('pointerup', endDrag);
   viewport.addEventListener('pointercancel', endDrag);
+  // a marker that was dragged or pinched from must not also open
+  viewport.addEventListener('click', (e) => {
+    if (performance.now() - swallowAt < 450 && e.target.closest('.lm-pin, .lm-warn')) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   viewport.addEventListener('wheel', (e) => {
     if (!hasArt) return;
     e.preventDefault();
@@ -347,6 +429,7 @@ export function livingMap(cx) {
     else if (tx_.active) { e.stopPropagation(); tx_.stop(); }
     else if (openId) { e.stopPropagation(); closeCard(true); }
     else if (!legend.hidden) { toggleLegend(false); legendBtn.focus(); }
+    else if (el.classList.contains('lm-opts-open')) { toggleOpts(false); optsBtn.focus(); }
   };
   el.addEventListener('keydown', onDocKey);
   const onVis = () => { if (!document.hidden) kick(true); };
@@ -403,7 +486,7 @@ export function livingMap(cx) {
       const b = h('button', {
         class: 'lm-warn' + (list.some((w) => w.severity >= 0.9) ? ' lm-warn-severe' : ''), type: 'button', dataset: { zone: z },
         'aria-label': `Warning: ${titles.join(', ')}. ${target ? 'Open ' + target.name + ' details.' : 'National shock shown where it is most felt.'}`,
-        onPointerenter: () => showWarnTip(b, list, zone), onPointerleave: hideTip, onFocus: () => showWarnTip(b, list, zone), onBlur: hideTip,
+        onPointerenter: (e) => { if (e.pointerType === 'mouse' && canHover()) showWarnTip(b, list, zone); }, onPointerleave: hideTip, onFocus: () => { if (keyboardFocus(b)) showWarnTip(b, list, zone); }, onBlur: hideTip,
         onClick: (e) => { e.stopPropagation(); if (target) toggleCard(target.id, pinEls[target.id]); },
       }, diamondSvg());
       warnLayer.appendChild(b);
@@ -420,7 +503,7 @@ export function livingMap(cx) {
   }
 
   // ---------------- card
-  let openId = null, openAnchor = null;
+  let openId = null, openAnchor = null, dockedMode = null;
   function toggleCard(id, anchor) { if (openId === id) closeCard(true); else openCard(id, anchor); }
   function openCard(id, anchor) {
     if (openId && pinEls[openId]) { pinEls[openId].setAttribute('aria-expanded', 'false'); pinEls[openId].classList.remove('lm-pin-open'); }
@@ -431,6 +514,7 @@ export function livingMap(cx) {
     pinEls[id]?.setAttribute('aria-expanded', 'true');
     pinEls[id]?.classList.add('lm-pin-open');
     placeCard();
+    dockCard(id);
     card.focus({ preventScroll: true });
   }
   function closeCard(returnFocus) {
@@ -440,13 +524,28 @@ export function livingMap(cx) {
     pin?.classList.remove('lm-pin-open');
     openId = null; openAnchor = null;
     card.hidden = true;
+    card.classList.remove('lm-card-sheet-b', 'lm-card-sheet-r');
+    dockedMode = null;
+    if (cam.inset.bottom || cam.inset.right) cam.setInset({});
     if (returnFocus && pin && pin.isConnected && !el.classList.contains('lm-no-art')) pin.focus({ preventScroll: true });
   }
   function placeCard() {
     if (!openId || card.hidden) return;
     if (!hasArt) { card.style.transform = ''; card.classList.add('lm-card-centred'); return; }
     card.classList.remove('lm-card-centred');
+    const mode = sheetMode();
+    card.classList.toggle('lm-card-sheet-b', mode === 'bottom');
+    card.classList.toggle('lm-card-sheet-r', mode === 'right');
+    if (mode) { card.style.transform = ''; return; }
     placeFloating(card, openAnchor || pinEls[openId], 22);
+  }
+  /** On phones the card docks to an edge; the camera keeps the chosen medallion in the free area. */
+  function dockCard(id) {
+    const mode = sheetMode(), hs = HS[id];
+    dockedMode = mode;
+    if (!mode || !hs) { if (cam.inset.bottom || cam.inset.right) cam.setInset({}); return; }
+    const inset = mode === 'bottom' ? { bottom: card.offsetHeight } : { right: card.offsetWidth };
+    cam.setInset(inset, { x: hs.pos[0], y: hs.pos[1] });
   }
   function renderCard() {
     const hs = HS[openId];
@@ -504,6 +603,32 @@ export function livingMap(cx) {
     ['tradeX', 'Trade routes (overlay)', 'Line weight from export and import volumes'],
   ];
   function regionsText(a, b) { return sim()?.state?.regions ? a : b; }
+  // ---------------- small stages: options panel and docked cards
+  /** 'bottom' on narrow stages (portrait phones), 'right' on short touch stages (landscape phones). */
+  function sheetMode() {
+    if (!hasArt) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width && r.width <= 560) return 'bottom';
+    if (r.height && r.height <= 420 && coarse()) return 'right';
+    return null;
+  }
+  const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };
+  const phoneControls = () => { const r = el.getBoundingClientRect(); return (r.width && r.width <= 760) || (r.height && r.height <= 420 && coarse()); };
+  function toggleOpts(force) {
+    const open = force ?? !el.classList.contains('lm-opts-open');
+    if (open && !phoneControls()) return;
+    el.classList.toggle('lm-opts-open', open);
+    optsBtn.setAttribute('aria-expanded', String(open));
+    // Go to… lives in the camera group on wide stages and at the top of the panel on phones
+    if (open) { optsPanel.prepend(viewSel); closeCard(false); hideTip(); }
+    else if (viewSel.parentNode !== zoomGroup) zoomGroup.insertBefore(viewSel, optsBtn);
+  }
+  optsPanel.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b && !b.classList.contains('lm-ctl-ov') && el.classList.contains('lm-opts-open')) toggleOpts(false);
+  });
+  viewSel.addEventListener('change', () => { if (el.classList.contains('lm-opts-open')) toggleOpts(false); });
+
   function toggleLegend(force) {
     const open = force ?? legend.hidden;
     legend.hidden = !open;

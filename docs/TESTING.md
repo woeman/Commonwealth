@@ -313,6 +313,7 @@ policymaker seeds. The FSI peaks at about 50–67.
 - `npm run test:browser`: 12 of 12 pass. The Laboratory, Lecturer Studio, Practice Room and
   Encyclopaedia are now reached through the Academy & Archives submenu (`menuGo` helper).
 - `tools/e2e/command.cjs`, `teaching.cjs`, `mobile.cjs`: complete with no console errors.
+- `tools/e2e/phonemap.cjs`: the living map on four phones (portrait and landscape): tapping a medallion opens its docked card, two-finger pinch zooms, one-finger drag pans, no horizontal scroll, no console errors. Prints PASS.
 - Visual checks at 1280×720, 1280×800, 1366×768, 1440×900 and 1920×1080; reduced motion; the lean
   build with artwork missing (menu and map fall back; the map offers a sector list).
 - `node tools/dev/living-preview.mjs --shots DIR` renders the living map in isolation.

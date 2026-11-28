@@ -236,3 +236,76 @@
 .lm-reduced .lm-grade, .lm-reduced .lm-medal, .lm-reduced .lm-tip, .lm-reduced .lm-card, .lm-reduced .lm-legend { transition: none; animation: none; }
 :root[data-motion="reduced"] .lm-pulse::after, :root[data-motion="reduced"] .lm-warn .lm-diamond { animation: none; }
 @media (prefers-reduced-motion: reduce) { .lm-pulse::after, .lm-warn .lm-diamond { animation: none; } .lm-grade { transition: none; } }
+
+/* ==========================================================================
+   PHONES (360–430 px portrait, landscape phones): the camera group becomes a column of
+   thumb-sized buttons, everything else folds into a Map options panel, cards dock to an
+   edge so the painting stays visible, medallions get 44 px hit areas, and the costly glass
+   blur is replaced by deeper lacquer.
+   ========================================================================== */
+.lm-opts { display: contents; }
+.lm-ctl-more { display: none; }
+
+@media (pointer: coarse) {
+  .lm { --lm-pin: 30px; --lm-hit: 44px; }
+  .lm-pin { width: var(--lm-hit); height: var(--lm-hit); margin: calc(var(--lm-hit) / -2) 0 0 calc(var(--lm-hit) / -2);
+    -webkit-tap-highlight-color: transparent; }
+  .lm-pin .lm-medal { position: absolute; left: 50%; top: 50%; width: var(--lm-pin); height: var(--lm-pin); margin: calc(var(--lm-pin) / -2) 0 0 calc(var(--lm-pin) / -2); }
+  .lm-pin::after { inset: calc((var(--lm-hit) - var(--lm-pin)) / 2); }
+  .lm-pin:focus-visible::before { inset: calc((var(--lm-hit) - var(--lm-pin)) / 2 - 5px); }
+  .lm-pin-label { top: calc(50% + var(--lm-pin) / 2 + 2px); }
+  .lm-pin:hover .lm-medal { transform: none; }
+  .lm-pin-open .lm-medal { transform: scale(1.14); }
+  .lm-warn { width: 36px; height: 36px; margin: -18px 0 0 -18px; padding: 8px; -webkit-tap-highlight-color: transparent; }
+  .lm-ctl { min-height: 36px; }
+}
+
+@media (max-width: 760px), (max-height: 420px) and (pointer: coarse) {
+  .lm-controls { right: 8px; top: 8px; gap: 8px; max-width: calc(100% - 16px); }
+  .lm-zoom { flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 2px; }
+  .lm-zoom .lm-views { display: none; }
+  .lm-ctl-sq { width: 40px; height: 40px; font-size: 1.35rem; }
+  .lm-ctl-sq svg { width: 16px; height: 16px; }
+  .lm-ctl-more { display: inline-grid; border-top: 1px solid rgba(196, 154, 76, .3); border-radius: 0 0 2px 2px; }
+  .lm-opts-open .lm-ctl-more { color: var(--c-gold-100); background: rgba(196, 154, 76, .18); }
+  .lm-opts { display: none; }
+  .lm-opts-open .lm-opts {
+    position: absolute; right: 52px; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 6px;
+    width: min(290px, calc(100vw - 76px)); max-height: calc(var(--lm-h, 100%) - 16px); overflow: auto; padding: 8px;
+    border-radius: 3px; background: linear-gradient(180deg, rgba(14, 28, 45, .97), rgba(8, 17, 29, .98));
+    border: 1px solid rgba(196, 154, 76, .55); box-shadow: 0 12px 30px rgba(0, 0, 0, .55); touch-action: pan-y;
+  }
+  .lm-opts .lm-ctl-group { background: none; border: 0; box-shadow: none; padding: 0; justify-content: stretch; }
+  .lm-opts .lm-ctl-group[aria-label="Overlays"] { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .lm-opts .lm-ctl { min-height: 40px; padding: 8px 10px; font-size: .68rem; text-align: left; }
+  .lm-opts .lm-ctl-stack .lm-ctl { border-color: rgba(196, 154, 76, .3); }
+  .lm-opts .lm-views { width: 100%; min-height: 40px; font-size: .74rem; border-color: rgba(196, 154, 76, .45); background: rgba(8, 17, 29, .9); }
+
+  .lm-cartouche { left: 8px; top: 8px; max-width: calc(100% - 76px); padding: 5px 10px 6px; }
+  .lm-cartouche-title { font-size: .7rem; letter-spacing: .18em; }
+  .lm-cartouche-meta { font-size: .66rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .lm-climate { left: 8px; font-size: .78rem; padding: 4px 9px 5px; }
+  .lm-legend { left: 8px; bottom: 8px; width: calc(100% - 16px); max-height: calc(100% - 16px); z-index: 9; }
+  .lm-tip { max-width: min(240px, calc(100% - 20px)); }
+
+  /* docked cards: a bottom sheet on portrait phones, a side sheet on landscape phones */
+  .lm-card.lm-card-sheet-b { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 56%; transform: none;
+    border-radius: 10px 10px 0 0; border-left: 0; border-right: 0; border-bottom: 0; padding: 18px 14px 12px; overscroll-behavior: contain; }
+  .lm-card.lm-card-sheet-b::before { content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(196, 154, 76, .45); }
+  .lm-card.lm-card-sheet-r { left: auto; right: 0; top: 0; bottom: 0; width: min(340px, 52%); max-height: none; transform: none;
+    border-radius: 0; border-top: 0; border-bottom: 0; border-right: 0; padding: 12px 14px; overscroll-behavior: contain; }
+  .lm-card-sheet-b .lm-card-frame, .lm-card-sheet-r .lm-card-frame { display: none; }
+  .lm-card-sheet-b .lm-card-actions, .lm-card-sheet-r .lm-card-actions { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .lm-card-sheet-b .lm-btn, .lm-card-sheet-r .lm-btn { min-height: 42px; width: 100%; }
+  .lm-card-close { min-width: 40px; min-height: 40px; }
+
+  /* the glass blur re-samples the animated painting every frame: costly on phones */
+  .lm-cartouche, .lm-controls .lm-ctl-group, .lm-legend, .lm-card, .lm-tip, .lm-note, .lm-fallback-panel, .lm-climate, .lm-hist, .lm-timebar, .lm-tx {
+    -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(9, 19, 32, .94);
+  }
+  .lm-backdrop { filter: blur(14px) brightness(.42) saturate(1.15); }
+}
+@media (max-height: 420px) and (pointer: coarse) {
+  .lm-climate { display: none; }
+  .lm-cartouche-title { display: none; }
+}
