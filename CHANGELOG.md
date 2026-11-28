@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking-news cards no longer stack.** Advancing again while an institutional scene was still
+  playing cut the scene short and opened its news card at once, then opened the next turn's card on
+  top of it (for example an election result under a breaking-news card). Only one card is now
+  open at a time: news from a superseded turn waits and appears in the newer turn's card, and a
+  card still open when more news arrives is replaced by one that holds both.
+- `tools/e2e/command.cjs` closes dialogs from the top down and logs `STACKED DIALOGS` if more than
+  one is ever open; it previously timed out about one run in two on the Commonwealth profile.
+
 ## 0.3.1 — 2026-11-28 · Interim mobile app
 
 - **Installable home-screen app**: `npm run build:app` wraps the single-file build in `dist/app/`
