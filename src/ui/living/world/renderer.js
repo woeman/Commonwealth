@@ -13,7 +13,9 @@
 //   8  optional analytical overlays        trade routes, development rings
 //
 // Ground structures are depth-sorted by their anchor y (plus the sprite's depth bias) after a
-// separate cast-shadow pass, so nearer buildings occlude farther ones. Every target level is
+// separate cast-shadow pass, so nearer buildings occlude farther ones. Where commissioned sprite
+// sheets are loaded (setSheets, see sheetLoader.js) a site draws its ground pad in the decal pass
+// under every shadow and structure, then its structure cell; otherwise the procedural placeholder. Every target level is
 // interpolated smoothly between quarters; stage changes cross-fade.
 
 import { SPRITES, spriteForSite } from '../../../assets/sprites.js';
@@ -21,6 +23,7 @@ import { spriteImage, drawCrane, drawRotor, NO_CRANE, PAL } from './procedural.j
 import { createFx, makePath } from '../animate.js';
 import { RAIL, ZONES } from '../hotspots.js';
 import { prng } from './rand.js';
+import { sheetCells, structureRow, cellRect, placement } from '../../../assets/sheets.js';
 
 const TAU = Math.PI * 2;
 const frac = (x) => x - Math.floor(x);
@@ -65,6 +68,7 @@ export function createWorldRenderer() {
   let sites = [], famState = {}, act = null;
   const fades = new Map();       // site id -> { key, prevKey, t0 }
   let clockRef = 0;
+  let sheets = {};               // art id -> { img, meta } for delivered Art Pack 02 sheets
   let water = [];                // ocean glint points (from the painting's colours)
   const rail2 = makePath(RAIL.map(([x, y]) => [x + 3.2, y + 2.4]));
   const pathCache = new Map();
@@ -233,6 +237,41 @@ export function createWorldRenderer() {
     g.restore();
   }
 
+  // ---------------------------------------------------------------- delivered sprite sheets
+  function sheetCell(g, entry, def, col, row, x, y, alpha) {
+    if (!entry || col == null || alpha <= 0) return;
+    const { sx, sy, sw, sh } = cellRect(entry.meta, col, row);
+    const pl = placement(entry.meta, def);
+    g.globalAlpha = alpha;
+    g.drawImage(entry.img, sx, sy, sw, sh, x - pl.ox, y - pl.oy, pl.w, pl.h);
+  }
+  /** Structure from the sheet; returns false when this state needs the placeholder instead. */
+  function sheetStructure(g, it, s, variant, alpha) {
+    const entry = sheets[it.def.art];
+    if (!entry) return false;
+    const c = sheetCells({ stage: s.stage, progress: s.progress, idle: s.idle, ageing: s.ageing });
+    if (c.structure == null && !(it.def.pad && sheets[it.def.pad])) return false;   // planned/foundations without a pad sheet
+    const [x, y] = it.s.pos;
+    if (c.structure != null) {
+      const a = c.next ? alpha * (1 - c.next.alpha) : alpha;
+      sheetCell(g, entry, it.def, c.structure, structureRow(entry.meta, c.structure, variant), x, y, a);
+      if (c.next) sheetCell(g, entry, it.def, c.next.col, structureRow(entry.meta, c.next.col, variant), x, y, alpha * c.next.alpha);
+    }
+    g.globalAlpha = 1;
+    return true;
+  }
+  function drawPads(g, list) {
+    for (const it of list) {
+      const entry = it.def.pad && sheets[it.def.pad];
+      if (!entry || !sheets[it.def.art]) continue;
+      const [x, y] = it.s.pos;
+      const pd = (s) => sheetCells({ stage: s.stage, progress: s.progress }).pad;
+      if (it.prev) sheetCell(g, entry, it.def, pd(it.prev), 0, x, y, 1 - it.alpha);
+      sheetCell(g, entry, it.def, pd(it.s), 0, x, y, it.alpha);
+    }
+    g.globalAlpha = 1;
+  }
+
   function drawSites(g, t, motion, res, prefs, vis) {
     const list = [];
     for (const s of sites) {
@@ -247,14 +286,16 @@ export function createWorldRenderer() {
       const alpha = motion ? Math.min(1, age / 1.4) : 1;
       list.push({ s, id, def, kind: s.kind, alpha, prev: f && f.prevKey && alpha < 1 ? f.prevSite : null, z: y + (def.depth || 0) * 0.05 });
     }
-    drawShadows(g, list);
     list.sort((a, b) => a.z - b.z);
+    drawPads(g, list);
+    drawShadows(g, list);
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
       const [x, y] = it.s.pos;
       const variant = variantOf(it.s.id, it.def.variants || 1);
       const dry = cur.drought > 0.45 && it.kind === 'pivot';
       const blit = (s, a) => {
+        if (sheetStructure(g, it, s, variant, a)) return;
         const im = spriteImage(it.id, { stage: s.stage, progress: s.progress, variant, idle: s.idle, ageing: s.ageing, stalled: s.stalled, dry }, res);
         if (!im) return;
         g.globalAlpha = a;
@@ -469,7 +510,11 @@ export function createWorldRenderer() {
 
   // ---------------------------------------------------------------- frame
   return {
-    setPainting, setState, levels: () => ({ ...cur }), targets: () => ({ ...target }),
+    setPainting, setState,
+    /** Delivered sprite sheets: { [artId]: { img, meta } } (from loadSpriteSheets). */
+    setSheets(map) { sheets = map || {}; },
+    get sheets() { return Object.keys(sheets); },
+    levels: () => ({ ...cur }), targets: () => ({ ...target }),
     /**
      * g: context already transformed to image pixels. t: animation clock (s). dt: seconds since the last
      * frame (0 for still frames). o: { scale, dpr, prefs, ov, vis }

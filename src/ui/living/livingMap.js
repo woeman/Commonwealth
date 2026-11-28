@@ -26,6 +26,7 @@ import { HOTSPOTS, ZONES, GLYPHS, IMG_W, IMG_H } from './hotspots.js';
 import { visualPrefs } from './world/quality.js';
 import { createCamera } from './world/camera.js';
 import { createWorldRenderer } from './world/renderer.js';
+import { loadSpriteSheets } from './world/sheetLoader.js';
 import { createTransmission } from './transmission.js';
 import { timelineFor, frameAt, siteStates, summarise, compareFrames, FAMILIES, FAMILY_ORDER } from '../../world/development.js';
 import { activityFor } from '../../world/activity.js';
@@ -673,6 +674,9 @@ export function livingMap(cx) {
   }
   const renderer = createWorldRenderer();
   let rendererB = null;   // the comparison world (Through time: before and after)
+  // delivered Art Pack 02 sheets replace placeholders as they arrive (none yet: nothing changes)
+  let sheetMap = {};
+  loadSpriteSheets().then((m) => { sheetMap = m; if (!Object.keys(m).length) return; renderer.setSheets(m); rendererB?.setSheets(m); kick(true); }).catch(() => {});
   art.addEventListener('load', () => { try { renderer.setPainting(art); rendererB?.setPainting(art); } catch { /* glints are optional */ } kick(true); });
   let ctx2d = null;
   function draw(t, dt = 0) {
@@ -738,7 +742,7 @@ export function livingMap(cx) {
   }
   function setCompare(t) {
     if (t === null || t === undefined) { compare = null; wipe.hidden = true; el.classList.remove('lm-comparing'); kick(true); return; }
-    if (!rendererB) { rendererB = createWorldRenderer(); if (art.complete && art.naturalWidth) { try { rendererB.setPainting(art); } catch { /* optional */ } } }
+    if (!rendererB) { rendererB = createWorldRenderer(); rendererB.setSheets(sheetMap); if (art.complete && art.naturalWidth) { try { rendererB.setPainting(art); } catch { /* optional */ } } }
     compare = { t, wipe: compare?.wipe ?? 0.5 };
     rendererB.setState(worldAt(t), { snap: true });
     wipe.hidden = false; el.classList.add('lm-comparing');

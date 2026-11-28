@@ -10,23 +10,27 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const noEmbed = process.argv.includes('--no-embed');
-const out = join(root, 'dist', noEmbed ? 'commonwealth-lean.html' : 'commonwealth.html');
+// CW_ASSETS_EXTRA=dir: look for each declared file in dir first (art review builds with a candidate
+// delivery, without copying it into assets/). CW_OUT=path: write the build somewhere else.
+const extraAssets = process.env.CW_ASSETS_EXTRA ? resolve(process.env.CW_ASSETS_EXTRA) : null;
+const out = process.env.CW_OUT ? resolve(process.env.CW_OUT) : join(root, 'dist', noEmbed ? 'commonwealth-lean.html' : 'commonwealth.html');
 const { ASSETS } = await import(pathToFileURL(join(root, 'src', 'assets', 'manifest.js')).href);
 const MIME = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', woff2: 'font/woff2' };
 
 function collectAssets() {
-  const present = [], missing = [], data = {};
+  const present = [], missing = [], awaited = [], data = {};
   let bytes = 0;
   for (const a of ASSETS) {
-    const f = join(root, 'assets', a.file);
-    if (!existsSync(f)) { missing.push(a.id); continue; }
+    const cand = extraAssets && join(extraAssets, a.file);
+    const f = cand && existsSync(cand) ? cand : join(root, 'assets', a.file);
+    if (!existsSync(f)) { (a.awaited ? awaited : missing).push(a.id); continue; }
     present.push(a.id);
     if (noEmbed && a.kind !== 'font') continue;
     const buf = readFileSync(f);
     bytes += buf.length;
     data[a.id] = `data:${MIME[a.file.split('.').pop().toLowerCase()] || 'application/octet-stream'};base64,${buf.toString('base64')}`;
   }
-  return { present, missing, data, bytes };
+  return { present, missing, awaited, data, bytes };
 }
 
 // Optional content modules: if one is missing, the build substitutes an empty stub and warns.
@@ -71,7 +75,7 @@ const stubPlugin = {
   },
 };
 
-let assetPack = { present: [], missing: [], data: {}, bytes: 0 };
+let assetPack = { present: [], missing: [], awaited: [], data: {}, bytes: 0 };
 async function build() {
   stubbed.length = 0;
   assetPack = collectAssets();
@@ -105,6 +109,7 @@ async function build() {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);
   console.log(`built ${out} (${(html.length / 1024).toFixed(0)} KB; ${assetPack.present.length} assets, ${(assetPack.bytes / 1024).toFixed(0)} KB raw embedded)` +
+    (assetPack.awaited.length ? `\nawaited art not yet in assets/ (procedural placeholders are drawn): ${assetPack.awaited.join(', ')}` : '') +
     (assetPack.missing.length ? `\nWARNING: declared assets missing from assets/: ${assetPack.missing.join(', ')}` : '') + (stubbed.length ? `\nWARNING: stubbed missing modules: ${[...new Set(stubbed)].join(', ')}` : ''));
 }
 await build();

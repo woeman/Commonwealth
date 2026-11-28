@@ -19,6 +19,7 @@ import { buildPredictions, markPredictions } from '../edu/predictions.js';
 import { evaluateObjectives } from '../edu/objectives.js';
 import { CHAINS, chainFor } from '../content/transmission.js';
 import { storyView } from './stories/stories.js';
+import { stagedDiff, hasPolicyChange, isLabKey, changeLabel, chainIdsForDiff, LAB_CONDITIONS, instrumentGuide } from './stories/decision.js';
 
 export const DIAGRAM_LABELS = {
   adas: 'AD–AS', cycle: 'Business cycle', phillips: 'Phillips curve', cross: 'Keynesian cross',
@@ -298,12 +299,13 @@ export function foundationsScreen(root, params) {
       return;
     }
     const pol = sim.policyHistory.filter((p) => p.t === t);
+    const labOnly = v.mode === 'outcome' && ui.lastDiff && !hasPolicyChange(ui.lastDiff);
     mount(outcomeBody,
       h('p', { class: 'fd-outcome-k' }, h('span', { class: 'fd-badge' }, sim.dateLabel()),
-        v.mode === 'outcome' ? ' Your decision took effect this quarter.' : ' No new decision this quarter: the economy moved under the settings already in place.'),
+        v.mode === 'outcome' ? (labOnly ? ' The hypothetical condition you set took effect this quarter.' : ' Your decision took effect this quarter.') : ' No new decision this quarter: the economy moved under the settings already in place.'),
       pol.length ? h('p', { class: 'fd-outcome-decision' }, pol.flatMap((p) => p.changes.map((c) => c.label)).join('; ')) : null,
       h('div', { class: 'fd-outcome-grid' },
-        v.mode === 'outcome' ? h('div', { class: 'fd-outcome-fx' }, h('h3', null, 'Effect of your decision'), effectsList(v), h('p', { class: 'fd-note' }, 'Compared with making no change this quarter.')) : null,
+        v.mode === 'outcome' ? h('div', { class: 'fd-outcome-fx' }, h('h3', null, labOnly ? 'Effect of the hypothetical condition' : 'Effect of your decision'), effectsList(v), h('p', { class: 'fd-note' }, 'Compared with making no change this quarter.')) : null,
         h('div', { class: 'fd-outcome-ledger' }, ledger())));
   }
 
@@ -390,12 +392,9 @@ export function foundationsScreen(root, params) {
 
   // ---------- III. policy controls ----------
   const P = () => sim.effectivePolicy;
-  const diff = () => {
-    const a = sim.policy, b = P(), out = {};
-    for (const k of ['purchasesAdj', 'incomeTax', 'transfersAdj', 'cashRate', 'serviceabilityBuffer']) if (Math.abs((b[k] ?? 0) - (a[k] ?? 0)) > 1e-9) out[k] = [a[k], b[k]];
-    for (const k of ['infrastructure', 'training', 'research']) if (Math.abs((b.programmes?.[k] ?? 0) - (a.programmes?.[k] ?? 0)) > 1e-9) out['programmes.' + k] = [a.programmes?.[k] ?? 0, b.programmes[k]];
-    return out;
-  };
+  // Instruments AND laboratory conditions: a hypothetical condition changes next quarter's outcome
+  // too, so it must show a projection, a story and a recorded outcome (see stories/decision.js).
+  const diff = () => stagedDiff(sim.policy, P());
   /** Re-render everything that depends on the staged decision. */
   function refreshDecision(animate = true) { viewCache = null; renderPolicy(); renderHuman(); renderOutcome(); renderExplain(); renderEvidence(); renderDiagram(animate); }
   const stage = (changes) => { sim.stage(changes); sound('click'); refreshDecision(); };
@@ -415,12 +414,18 @@ export function foundationsScreen(root, params) {
   }
   const instHead = (kind, kicker, title, sub) => h('header', { class: 'panel-head' }, emblem(kind),
     h('div', null, h('span', { class: 'fd-inst-k' }, kicker), h('h2', null, title), h('p', { class: 'muted small' }, sub)));
+  // Tool, channel and timing for each institution; the timing line is read from this activity's lags.
+  const guide = instrumentGuide(sim.p);
+  const howItWorks = (g, label) => h('details', { class: 'fd-how' },
+    h('summary', null, label),
+    h('dl', null, h('dt', null, 'Tool'), h('dd', null, g.tool), h('dt', null, 'Works through'), h('dd', null, g.channel), h('dt', null, 'Timing'), h('dd', null, g.timing)));
   function renderPolicy() {
     const cur = sim.policy, st = P();
     const gBase = sim.state.ind.government;
     const fiscalOn = ['spending', 'tax', 'transfers', 'supply'].some((i) => ui.instruments.has(i));
     mount(fiscal,
       instHead('treasury', 'The Federal Government', 'Fiscal policy', 'Decided by the Treasurer and Cabinet, legislated by Parliament.'),
+      howItWorks(guide.fiscal, 'How fiscal policy works'),
       ctl({ id: 'spending', label: 'Government spending', tid: 'government-spending', step: STEPS.spending, min: -0.05, max: 0.06, value: { current: cur.purchasesAdj, staged: st.purchasesAdj },
         display: (v) => `${fmt.signedBn(ann(v), 0)} a year`, upLabel: 'Increase spending', downLabel: 'Decrease spending', onSet: (v) => stage({ purchasesAdj: round(v, 4) }),
         note: level() === 'plain' ? `Government purchases are now about ${fmt.bn(gBase)} a year.` : 'Purchases of goods and services (G), relative to the scenario baseline.' }),
@@ -439,6 +444,7 @@ export function foundationsScreen(root, params) {
     const cashOn = ui.instruments.has('cash');
     mount(rba,
       instHead('rba', 'Reserve Bank of Australia', 'Monetary policy', 'The Monetary Policy Board sets the cash rate target.'),
+      howItWorks(guide.monetary, 'How monetary policy works'),
       ctl({ id: 'cash', label: 'Cash rate target', tid: 'cash-rate', step: STEPS.cash, min: 0.1, max: 12, value: { current: cur.cashRate, staged: st.cashRate },
         display: (v) => `${v.toFixed(2)}%`, upLabel: 'Increase the cash rate', downLabel: 'Decrease the cash rate', onSet: (v) => stage({ cashRate: Math.max(0.1, round(v, 2)) }) }),
       h('div', { class: 'rates' },
@@ -465,7 +471,7 @@ export function foundationsScreen(root, params) {
     staged.classList.toggle('has', keys.length > 0);
   }
   function labPanel(cur, st) {
-    const items = [['confC', 'Household confidence'], ['confB', 'Business confidence'], ['exports', 'Export demand'], ['importPrice', 'Import prices'], ['costs', 'Production costs'], ['productivity', 'Productivity'], ['labour', 'Labour supply']];
+    const items = LAB_CONDITIONS;
     return h('div', { class: 'lab-panel' },
       h('header', { class: 'panel-head' }, emblem('lab'), h('div', null, h('span', { class: 'fd-inst-k' }, 'Hypothetical'), h('h2', null, 'Economic laboratory'), h('p', { class: 'muted small' }, h('strong', null, 'Hypothetical conditions, not policy instruments. '), 'No government or central bank controls these directly.'))),
       items.filter(([k]) => !mission.lab.only || mission.lab.only.includes(k)).map(([k, label]) => h('div', { class: 'ctl' },
@@ -473,6 +479,7 @@ export function foundationsScreen(root, params) {
         h('input', { type: 'range', min: -0.1, max: 0.1, step: 0.01, value: st.lab?.[k] ?? 0, 'aria-label': label + ' (hypothetical)', onInput: (e) => stage({ lab: { [k]: +e.target.value } }) }))));
   }
   function labelChange(k, [a, b]) {
+    if (isLabKey(k)) return changeLabel(k, [a, b]);
     const L = { purchasesAdj: 'government spending', incomeTax: 'income tax', transfersAdj: 'transfers', cashRate: 'cash rate', serviceabilityBuffer: 'serviceability buffer' }[k] || k.replace('programmes.', '') + ' programme';
     if (k === 'cashRate') return `cash rate ${a.toFixed(2)}% → ${b.toFixed(2)}%`;
     if (k === 'incomeTax') return `income tax ${(a * 100).toFixed(1)}% → ${(b * 100).toFixed(1)}%`;
@@ -523,12 +530,15 @@ export function foundationsScreen(root, params) {
       for (let i = 0; i < n && sim.state.t < duration; i++) {
         const d = diff();
         const changed = Object.keys(d).length > 0;
-        if (changed && mission.requireExplanations) {
+        // only a real policy decision is justified and predicted: a hypothetical laboratory condition
+        // has no institution or instrument to ask about
+        const decided = hasPolicyChange(d);
+        if (decided && mission.requireExplanations) {
           const why = await explainPrompt(Object.keys(d).map((k) => labelChange(k, d[k])).join('; '));
           if (why === null) return;
           sim.pendingNote = why; ui.explanations.push({ t: sim.state.t + 1, text: why });
         }
-        if (changed && app.setting('predictions') !== false && mission.predictions !== false && !auto) {
+        if (decided && app.setting('predictions') !== false && mission.predictions !== false && !auto) {
           const ok = await predictionRound();
           if (!ok) return;
         }
@@ -598,9 +608,8 @@ export function foundationsScreen(root, params) {
 
   // ---------- transmission ----------
   function chainsForDiff(d) {
-    const changes = Object.keys(d).map((k) => ({ key: k, direction: d[k][1] > d[k][0] ? 'up' : 'down' }));
-    let ids = [];
-    try { ids = chainFor(changes) || []; } catch { ids = []; }
+    // the profile gates the open-economy and housing chains (a mission can switch those subsystems on)
+    const ids = chainIdsForDiff(d, sim.profile, chainFor);
     return ids.map((id) => CHAINS.find((c) => c.id === id)).filter(Boolean);
   }
   function transmission(d, outcome) {
