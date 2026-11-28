@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Main Street: Mission 1a as a game** (`src/ui/mainstreet/`, prototype). The Foundations recession
+  mission now opens on Wattle Bend, a fictional timber town drawn in code. Each quarter the player
+  plays one policy card (rail link, schools and roads, tax cut, hold, wind back), makes a one-tap
+  call on what happens next, then sees three months pass: the job queue, shop shutters, mill smoke,
+  building site and the price of a flat white all follow the national simulation, and four
+  illustrative residents react. Score, call streaks (×2, ×3), a town mood meter and a 1–3 star
+  finale built on the mission's own objectives. Each quarter shows the jobs gained or lost against
+  holding steady, from a cloned simulation that shares the exogenous path. The AD–AS diagram and
+  charts sit behind "See the economics", drawn from `sim.preview()`; the classic dashboard is one
+  tap away. Cards are ordinary instruments at the mission's button sizes, so the engine,
+  calibration and report card are unchanged. `tests/mainstreet.test.mjs`, `tools/e2e/mainstreet.cjs`.
 - **Breaking-news cards no longer stack.** Advancing again while an institutional scene was still
   playing cut the scene short and opened its news card at once, then opened the next turn's card on
   top of it (for example an election result under a breaking-news card). Only one card is now

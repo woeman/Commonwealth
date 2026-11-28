@@ -48,6 +48,7 @@ await test('foundations mission: stage, predict, transmission, advance', async (
   const p = await page();
   await p.click('.mc-foundations');
   await p.click('.mission-chip:not(.lesson)');
+  if (await p.$('.ms-top')) await p.click('.ms-top >> text=Classic view');
   await p.click('.modal button.primary');
   const before = await p.textContent('.f-date strong');
   await p.click('.fiscal .btn.dir.up');
@@ -65,6 +66,21 @@ await test('foundations mission: stage, predict, transmission, advance', async (
   noErrors(p); await shot(p, 'foundations'); await p.context().close();
 });
 
+await test('main street: play a card, make the call, see the town respond', async () => {
+  const p = await page({ reducedMotion: true });
+  await p.click('.mc-foundations');
+  await p.click('.ms-promo .btn');
+  await p.waitForSelector('.ms-canvas');
+  await p.click('.ms-panel .btn.primary');
+  await p.click('.ms-card >> nth=0');
+  await p.click('.ms-call-opts .btn >> nth=0');
+  await p.waitForSelector('.ms-verdict');
+  assert((await p.textContent('.ms-date')).includes('June quarter 2027'), 'quarter did not advance');
+  await p.click('.ms-panel >> text=See the economics');
+  await p.waitForSelector('.modal svg.adas');
+  noErrors(p); await shot(p, 'mainstreet'); await p.context().close();
+});
+
 await test('every campaign mission plays to its report card', async () => {
   const p = await page({ predictions: false, transmission: false, reducedMotion: true, hints: false });
   await p.click('.mc-foundations');
@@ -73,6 +89,7 @@ await test('every campaign mission plays to its report card', async () => {
   for (let i = 0; i < n; i++) {
     const chips = await p.$$('.mission-chip:not(.lesson)');
     await chips[i].click();
+    if (await p.$('.ms-top')) await p.click('.ms-top >> text=Classic view'); // Main Street missions keep the classic view
     await p.click('.modal button.primary');
     for (let k = 0; k < 20; k++) {
       const b = await p.$('.f-time .btn.gold');

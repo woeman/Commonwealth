@@ -29,6 +29,7 @@ async function mission(p, want = '.fiscal') {
   for (let i = 0; i < n; i++) {
     const chips = await p.$$('.mission-chip:not(.lesson)');
     await chips[i].click();
+    if (await p.$('.ms-top')) await p.click('.ms-top >> text=Classic view');
     await p.click('.modal button.primary');
     await p.waitForTimeout(150);
     if (await p.$(`${want}:not(.locked) .btn.dir`)) return;
