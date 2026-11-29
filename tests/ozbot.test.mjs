@@ -68,6 +68,8 @@ describe('the monthly clock', () => {
     const eco = new SharedEconomy({ seed: 1 });
     const n = eco.snapshot().national;
     near(n.cash, 4.85, 1e-9); near(n.cpi, 3.9, 0.15); near(n.unemployment, 4.8, 0.05); near(n.aud, 0.68, 0.02);
+    near(n.mortgageRate, 6.75, 0.011, 'mortgages sit 1.9 points over the cash rate in OzBot');
+    assert.equal(new Simulation({ profile: 'commonwealth' }).p.spreadMortgage, 2.6, 'standalone Commonwealth keeps its own spread');
     assert.equal(eco.nextCalendar.date, '2027-01');
   });
 

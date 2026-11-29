@@ -88,6 +88,9 @@ Engine additions (all inert unless a host opts in):
 | `supplyLoss` effect key and `sim.setFeedback()` | `exogenous.js`, `model.js`, `sim.js` | Read only when `profile.subgameFeedback` is set, which no standalone profile does |
 | `src/engine/autofiscal.js` | moved from `src/ui/command/autogov.js` | Same rules with the same default numbers; the UI file re-exports `autoFiscal` |
 
+Mortgage rates in OzBot sit 1.9 points over the cash rate (`OZBOT_PARAMS.spreadMortgage`), close to what
+Australian variable-rate borrowers pay; standalone Commonwealth keeps its 2.6.
+
 OzBot runs the engine as the `commonwealth` profile with `randomEvents: false` and
 `subgameFeedback: true` passed as `profileOverrides`, so the standalone profile list is untouched.
 
