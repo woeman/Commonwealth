@@ -54,6 +54,11 @@ HTML file opened via `file://`: no network requests, no external fonts or CDNs, 
   one chapter per playable mission: cards, residents, dispatches, scoring; `game.js` is pure
   and reads only `sim.state.ind`/`sim.history`; `town.js` draws; missions listed in `PLAYABLE` in
   `campaign.js` open there, with the classic dashboard one tap away).
+- `src/ozbot/` the OzBot shared economy: a monthly layer around the quarterly engine for the OzBot
+  multi-simulator (calendar, RBA meetings, AI Treasurer, commodity basket, weather, sub-game snapshots).
+  Nothing in `src/ui/` or `src/main.js` may import it, and it must not change standalone behaviour: new
+  engine terms it needs go behind `profile.subgameFeedback`. See `docs/OZBOT_ECONOMY.md`.
+  `npm run ozbot` runs it in the terminal; `npm run build:ozbot` bundles it; `tests/ozbot.test.mjs` tests it.
 - `tests/regression.test.mjs` proves the engine reproduces the v0.2 fingerprints in
   `tests/fixtures/engine-v0.2-baseline.json`; only reporting-only indicators may be added.
 - `tools/build.mjs` bundles; missing optional content modules are stubbed with a warning.

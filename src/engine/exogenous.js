@@ -45,7 +45,7 @@ export class Exogenous {
     this._schedule(upTo);
     const scripted = (this.cfg.scripted || []).map((s) => {
       const ev = EVENT_BY_ID[s.id];
-      return { id: s.id, start: s.t, dur: s.dur ?? (ev ? Math.round((ev.dur[0] + ev.dur[1]) / 2) : 4), mag: s.mag ?? 1, scripted: true, custom: s.custom };
+      return { id: s.id, start: s.t, dur: s.dur ?? (ev ? Math.round((ev.dur[0] + ev.dur[1]) / 2) : 4), mag: s.mag ?? 1, scripted: true, custom: s.custom, w0: s.w0 };
     });
     return [...scripted, ...this.instances];
   }
@@ -112,12 +112,14 @@ export class Exogenous {
       const sv = shapeValue(ev.shape, phase, after > 0 ? after : 0);
       if (ev.effects.prod) env.prodLevel += ev.effects.prod * inst.mag * Math.min(1, (elapsed + 1) / inst.dur);
       if (sv <= 1e-4) continue;
-      const m = inst.mag * sv;
+      // w0 (optional): weight of the first quarter, for a shock that began part-way through it
+      const m = inst.mag * sv * (elapsed === 0 && inst.w0 !== undefined ? inst.w0 : 1);
       if (after <= 0) env.active.push({ id: inst.id, title: ev.title, start: inst.start, dur: inst.dur, mag: inst.mag, scripted: inst.scripted, started: elapsed === 0 });
       const e = ev.effects;
       for (const k of KEYS) if (e[k]) env[k] *= 1 + e[k] * m;
       if (e.cost) env.cost += e.cost * m * (ev.shape === 'persistent' ? (after > 0 ? 0 : 1) : 1);
       if (e.spread) env.spread += e.spread * m;
+      if (e.supplyLoss) env.supplyLoss = (env.supplyLoss || 0) + e.supplyLoss * m;   // read only when profile.subgameFeedback is on
       if (e.worldRate) env.worldRate += e.worldRate * m;
       if (e.worldInfl) env.worldInfl += e.worldInfl * m;
       if (e.structuralU) env.structuralU += (e.structuralU * inst.mag) / inst.dur * (after <= 0 ? 1 : 0);
@@ -126,6 +128,18 @@ export class Exogenous {
       if (e.regions) for (const [s, v] of Object.entries(e.regions)) env.regions[s] = (env.regions[s] || 0) + v * m;
     }
     return env;
+  }
+
+  /**
+   * Add a scripted event while the game is running (the scenario script could otherwise only be set at
+   * the start). inst: { t, id, mag, dur, custom, w0 }. Quarters from inst.t onward are recomputed; the
+   * AR drivers are counter-based, so everything else about those quarters is unchanged.
+   */
+  inject(inst) {
+    this.cfg.scripted = [...(this.cfg.scripted || []), inst];
+    const from = Math.max(0, inst.t | 0);
+    if (this.cache.length > from) this.cache.length = from;
+    return inst;
   }
 
   /** Events that begin exactly in quarter t (for news). */

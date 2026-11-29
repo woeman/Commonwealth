@@ -2,6 +2,13 @@
 
 ## Unreleased (0.3.2) · Foundations lesson readiness and the first Art Pack 02 sample
 
+- **OzBot shared economy module** (`src/ozbot/`, `docs/OZBOT_ECONOMY.md`). A monthly layer around the
+  quarterly engine for the OzBot multi-simulator: calendar, eight Reserve Bank meetings a year, an AI
+  Treasurer, a commodity basket, weather, sub-game snapshots and reports, a news log and one save
+  object. The standalone game does not import it and behaves exactly as before. The engine gains
+  three inert hooks for hosts (`sim.injectEvent`, a first-quarter weight on scripted events, and
+  feedback terms behind `profile.subgameFeedback`), and the autonomous government's rules move from
+  `src/ui/command/autogov.js` to `src/engine/autofiscal.js` unchanged. `tests/ozbot.test.mjs` adds 31 tests.
 - **Main Street: Missions 2 and 3 as games** (`src/ui/mainstreet/chapters.js`). Each playable
   mission is now a chapter (cards, residents, Gazette dispatches, calls, scoring) on the shared
   Main Street screen. *The Inflation Crisis* puts Wattle Bend in a boom: one card a quarter (lift

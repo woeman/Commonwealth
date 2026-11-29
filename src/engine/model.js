@@ -179,6 +179,13 @@ export function prepare(sim, prev, pol, env) {
   c.A = A;
   const supplyEnv = pr.supplyShocksHitLRAS ? env.prodLevel : (env.prodLevel > 0 ? env.prodLevel : 0);
   c.Aeff = A * (1 + supplyEnv) * (1 + c.reformLevel) * (1 + (lab.productivity || 0));
+  // Opt-in (profile.subgameFeedback, off in every standalone profile): a temporary loss of productive
+  // capacity from regional disasters, and small shifts from the host's sub-games. All zero when off.
+  const fb = pr.subgameFeedback ? (sim.feedback || {}) : null;
+  if (fb) {
+    c.supplyLoss = clamp((env.supplyLoss || 0) + (fb.supplyLoss || 0), 0, 0.5);
+    if (c.supplyLoss) c.Aeff *= 1 - c.supplyLoss;
+  }
 
   // ---- Capital stocks ----
   c.K = (1 - p.delta) * prev.K + prev.Ibus;
@@ -242,6 +249,7 @@ export function prepare(sim, prev, pol, env) {
   c.qBase = (c.e / p.e0) * (c.Pe / 100) / (c.Pw / 100) / (prev.qNorm ?? 1);
   c.exportDemand = (0.6 * env.commodityDemand + 0.2 * env.worldDemand + 0.2 * env.servicesX * env.worldDemand) * (1 + (lab.exports || 0)) * (1 - 0.004 * Math.max(0, (pol.tariff || 0) - 5));
   if (pr.demographics && c.students !== undefined) c.exportDemand *= 1 + 0.2 * 0.35 * ((c.students * 4) / (0.26 * 0.3) - 1) * 0.25;
+  if (fb && fb.X) c.exportDemand *= 1 + clamp(fb.X, -0.2, 0.2);
   c.Pm = (c.Pw / 100) * c.mixM / (c.e / p.e0) * (1 + (pol.tariff || 0) / 100) * (1 + (lab.importPrice || 0));
   c.Px = (c.Pw / 100) * c.mixX / (c.e / p.e0);
 
@@ -280,6 +288,7 @@ export function prepare(sim, prev, pol, env) {
     const IdwTarget = cal.idwShare * c.Ystar * Math.pow(confB, 0.5) * (1 - p.thetaI * 1.2 * (c.rEffC - cal.rNC) / 100) * (1 + 0.5 * p.accel * prev.gap / 100);
     c.Idw = prev.Idw + p.lambdaI * (IdwTarget - prev.Idw);
   }
+  if (fb && fb.Idw) c.Idw *= 1 + clamp(fb.Idw, -0.2, 0.2);
   c.I = c.Ibus + c.Idw;
 
   // ---- Government purchases (with implementation lags) ----
@@ -295,6 +304,7 @@ export function prepare(sim, prev, pol, env) {
   const confC = env.confC * (1 + (lab.confC || 0));
   c.rateTermC = 1 - p.thetaC * (c.rEffC - cal.rNC) / 100;
   c.cMult = confC * c.rateTermC * c.houseTerm * (1 + env.demandNoise);
+  if (fb && fb.C) c.cMult *= 1 + clamp(fb.C, -0.05, 0.05);
   c.YdPrev = prev.Yd;
 
   // ---- Taxes and transfers ----

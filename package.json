@@ -7,7 +7,9 @@
     "build": "node tools/build.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tools/browser-test.mjs",
-    "build:app": "node tools/build.mjs && node tools/pwa.mjs"
+    "build:app": "node tools/build.mjs && node tools/pwa.mjs",
+    "build:ozbot": "node tools/build-ozbot.mjs",
+    "ozbot": "node tools/ozbot-run.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.2"

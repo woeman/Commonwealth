@@ -267,6 +267,27 @@ export class Simulation {
     }
   }
 
+  /**
+   * Inject an event mid-game (used by a host that rolls its own shocks, with randomEvents off).
+   * inst: { t (quarter, must be in the future), id, mag, dur, custom: { title, shape, effects }, w0 }.
+   * It is stored in the scenario script, so saves, clones and branches all carry it.
+   */
+  injectEvent(inst) {
+    const t = inst.t ?? this.state.t + 1;
+    if (t <= this.state.t) throw new Error('injectEvent: quarter ' + t + ' has already been simulated');
+    const rec = structuredClone({ ...inst, t });
+    this.scenario.scripted = [...(this.scenario.scripted || []), rec];
+    this.exo.inject(rec);
+    return rec;
+  }
+
+  /**
+   * Sub-game feedback (profile.subgameFeedback only; ignored otherwise): small proportional shifts on
+   * exports (X), dwelling investment (Idw) and consumption (C), and a temporary loss of output capacity
+   * (supplyLoss). Set by the host each quarter; null clears it.
+   */
+  setFeedback(fb) { this.feedback = fb ? { X: 0, Idw: 0, C: 0, supplyLoss: 0, ...fb } : null; }
+
   pushNews(n) { this.news.push(n); this.log.push({ t: n.t, type: 'news', text: n.headline, id: n.id }); }
 
   // ------------------------------------------------------------------ policy staging
@@ -336,6 +357,7 @@ export class Simulation {
       scenario: this.scenario, seed: this.seed, policy: this.policy, pending: this.pending, pendingNote: this.pendingNote || null,
       state: this.serializeState(), history: this.history, log: this.log, news: this.news, policyHistory: this.policyHistory, flags: this.flags,
       paramsOverride: this.scenario.params || {},
+      ...(this.feedback ? { feedback: this.feedback } : {}),
     };
   }
 
@@ -346,6 +368,7 @@ export class Simulation {
     sim.policy = data.policy; sim.pending = data.pending || null; sim.pendingNote = data.pendingNote || null;
     sim.history = data.history; sim.log = data.log || []; sim.news = data.news || []; sim.policyHistory = data.policyHistory || []; sim.flags = data.flags || {};
     sim.state = data.state;
+    if (data.feedback) sim.feedback = data.feedback;
     // rebuild context for diagrams by re-preparing the current quarter from the stored state
     sim.ctx = null;
     // advance exogenous cache to the current quarter
