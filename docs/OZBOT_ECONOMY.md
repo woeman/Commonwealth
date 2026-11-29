@@ -46,6 +46,7 @@ const save = eco.serialize();                        // plain data; SharedEconom
 | `setProgram(id, on)` | Named programmes (drought support, vine pull) passed through to sub-games |
 | `injectShock({...})` | Start a shock next month. Engine event id, or a `custom` definition |
 | `commodityShock(item, pct, months)` | Move one commodity (foot-and-mouth on beef, a wine tariff) |
+| `liveExportShock({ pct, months, close })` | Move live cattle export demand out of Darwin, or suspend the trade. `economy.liveExport` reads `{ demand, open }`; the station's snapshot carries it as `trade.liveExport`, the hub's as `world.liveExport`. The economy also rolls rare permit cuts and suspensions itself unless `opts.liveExportEvents` is `false` |
 | `submitReport(siteId, report)` | A sub-game's month. `activity` is output relative to its own autopilot |
 | `newsSince(m)` / `history` | The cause log (headline + why), and a compact monthly table for charts |
 | `serialize()` / `SharedEconomy.deserialize()` / `clone()` | One save object: engine save plus the monthly layer's state |
@@ -76,8 +77,8 @@ numbers, not three months later.
 | `rba.js` | AI Reserve Bank at meetings: the engine's `policyRule()` with per-meeting smoothing (0.87), look-through for supply shocks, three stances, plain-English statements, neutral-rate learning |
 | `treasurer.js` | AI Treasurer: Commonwealth's autonomous-government rules with three dispositions, and temporary emergency packages |
 | `commodities.js` | Twelve commodities plus oil, pinned to the engine's commodity price |
-| `weather.js` | ENSO and IOD, eleven climate zones, Murray water allocations |
-| `sites.js` | The five sub-game sites and how much each can move the nation |
+| `weather.js` | ENSO and IOD, twelve climate zones, Murray water allocations |
+| `sites.js` | The six sub-game sites and how much each can move the nation |
 
 Engine additions (all inert unless a host opts in):
 

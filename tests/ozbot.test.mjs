@@ -316,3 +316,34 @@ describe('long-run drift (the OzBot-only fix)', () => {
     assert.ok(h[h.length - 1].debtGDP < 45);
   });
 });
+
+describe('the cattle station and the live export trade', () => {
+  test('the station reads Northern Territory weather, the beef price and the Darwin boats', () => {
+    const eco = new SharedEconomy({ seed: 4, liveExportEvents: false }); eco.run(6);
+    const s = eco.snapshot('station');
+    assert.equal(s.region.state, 'NT'); assert.ok(Number.isFinite(s.commodity.beef) && Number.isFinite(s.region.weather.rainfallAnomaly));
+    assert.ok(s.trade.liveExport.open && s.trade.liveExport.demand > 70 && s.trade.liveExport.demand < 140);
+    assert.equal(eco.snapshot('kurrajong').trade, undefined);
+  });
+  test('a suspension shuts the boats, makes the news and lifts again; it never touches the engine', () => {
+    const a = new SharedEconomy({ seed: 4, liveExportEvents: false }), b = new SharedEconomy({ seed: 4, liveExportEvents: false });
+    a.run(6); b.run(6); b.liveExportShock({ close: true, months: 5 }); a.run(3); b.run(3);
+    assert.equal(b.liveExport.open, false); assert.ok(b.liveExport.demand < 20 && a.liveExport.open);
+    assert.ok(b.ms.news.some((n) => n.id === 'live_export_ban'));
+    a.run(12); b.run(12);
+    assert.ok(b.liveExport.open && b.liveExport.demand > 60);
+    assert.deepEqual(a.history.map((r) => r.gdpGrowth), b.history.map((r) => r.gdpGrowth));
+    const c = SharedEconomy.deserialize(b.serialize()); c.run(4); b.run(4); assert.deepEqual(c.liveExport, b.liveExport);
+  });
+  test('a save from before the station still loads and runs', () => {
+    const e = new SharedEconomy({ seed: 9 }); e.run(5);
+    const old = e.serialize(); delete old.ms.liveExport; delete old.ms.weather.zones.barkly;
+    const r = SharedEconomy.deserialize(old); r.run(5);
+    assert.ok(r.snapshot('station').region.weather && r.liveExport.demand > 0);
+  });
+  test('left to itself, trade trouble is rare', () => {
+    let bans = 0, cuts = 0;
+    for (let seed = 1; seed <= 5; seed++) { const e = new SharedEconomy({ seed }); e.run(240); bans += e.ms.news.filter((n) => n.headline === 'Canberra suspends live cattle exports').length; cuts += e.ms.news.filter((n) => /import permits/.test(n.headline)).length; }
+    assert.ok(bans <= 8 && cuts >= 2 && cuts <= 30, `bans ${bans}, cuts ${cuts} in 100 years`);
+  });
+});

@@ -26,6 +26,7 @@ import { calendar, engineStart, validStart, monthsToNextMeeting } from './calend
 import { SITES, SITE_IDS } from './sites.js';
 import { initBasket, stepBasket, addItemShock, ITEM_IDS } from './commodities.js';
 import { initWeather, stepWeather, zoneView, STATE_ZONE, ZONE_IDS } from './weather.js';
+import { normal, uniform } from '../engine/rng.js';
 import { initRba, rbaDecision, learnNeutral, rbaStatement, STANCES } from './rba.js';
 import { initTreasurer, aiBudget, aiEmergency, expirePackages, DISPOSITIONS } from './treasurer.js';
 
@@ -33,6 +34,7 @@ export const SAVE_FORMAT = 'ozbot-economy';
 export const SAVE_VERSION = 1;
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const initLiveExport = () => ({ x: 0, index: 100, shocks: [], closedUntil: -1, wasShut: false });
 const round = (x, d = 2) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : x);
 
 /**
@@ -119,7 +121,7 @@ export class SharedEconomy {
       cash: st.cash, cashPath: [], pendingCash: null,
       fiscal: {}, pendingBudget: null, programs: [],
       rba: initRba(), treasurer: initTreasurer(),
-      weather: initWeather(), basket: initBasket(),
+      weather: initWeather(), basket: initBasket(), liveExport: initLiveExport(),
       shocks: [], reports: {}, lastReports: {}, fbAcc: {}, feedback: null,
       shown: null, shownEnv: null, shownStates: null, shownIndustries: null, spreads: null,
       view: null, awardWageStep: null, derived: null, targetNote: null,
@@ -257,6 +259,45 @@ export class SharedEconomy {
     return rec;
   }
 
+  /**
+   * The live cattle trade out of Darwin (Indonesia, Vietnam). It is a demand index beside the commodity basket,
+   * not in it: boat cattle trade at a premium or discount to the beef price that moves on its own news.
+   *   pct      peak % change in demand (an import permit cut is about -25)
+   *   months   how long it lasts
+   *   close    true suspends the trade outright for those months
+   */
+  liveExportShock({ pct = 0, months = 6, close = false, headline, why } = {}) {
+    const lx = this._liveExport(), start = this.ms.m + 1;
+    months = Math.max(1, Math.round(months));
+    if (pct) lx.shocks.push({ pct, startM: start, months });
+    if (close) lx.closedUntil = Math.max(lx.closedUntil, start + months);
+    const hl = headline || (close ? 'Canberra suspends live cattle exports' : pct < 0 ? 'Indonesia cuts its cattle import permits' : 'Live cattle orders from South-East Asia surge');
+    this._news({ kind: 'shock', source: 'Darwin', id: close ? 'live_export_ban' : 'live_export', region: 'NT', headline: hl,
+      why: why || (close ? 'With the boats stopped, northern cattle must be trucked south or held, and prices for them fall.' : 'Live export demand moves the price of northern cattle separately from the beef price.'), major: close || Math.abs(pct) >= 20 }, start);
+    return this.liveExport;
+  }
+  /** { demand, open } as published: demand is an index (100 = normal), open is false while the trade is suspended. */
+  get liveExport() { const lx = this._liveExport(); return { demand: round(lx.index, 1), open: this.ms.m >= lx.closedUntil }; }
+  _liveExport() { return this.ms.liveExport || (this.ms.liveExport = initLiveExport()); }   // saves from before the station
+  _stepLiveExport(m) {
+    const lx = this._liveExport(), seed = this.opts.seed, env = this.ms.shownEnv;
+    // A slow wander around normal that leans on world demand. (cal)
+    lx.x = 0.9 * lx.x + 0.035 * normal(seed, 'ozbot:liveExport', m) + 0.08 * ((env?.worldDemand ?? 1) - 1);
+    lx.shocks = lx.shocks.filter((s) => m < s.startM + s.months + 6);
+    let sh = 0;
+    for (const s of lx.shocks) { if (m < s.startM) continue; const age = m - s.startM; sh += s.pct / 100 * (age < s.months ? 1 : Math.max(0, 1 - (age - s.months + 1) / 6)); }
+    const shut = m < lx.closedUntil;
+    lx.index = clamp(100 * Math.exp(lx.x) * (1 + sh) * (shut ? 0.1 : 1), 5, 200);
+    if (lx.wasShut && !shut) this._news({ kind: 'shock', source: 'Darwin', id: 'live_export_ban', region: 'NT', headline: 'Live cattle exports resume from Darwin', why: 'Demand takes months to recover after a suspension.', major: true }, m);
+    lx.wasShut = shut;
+    // Rare trade trouble of its own: about one permit cut every eight years and one suspension in thirty. (cal)
+    if (this.opts.liveExportEvents !== false && !shut && m > 6) {
+      const u = uniform(seed, 'ozbot:liveExport:event', m);
+      if (u < 1 / 360) this.liveExportShock({ close: true, months: 4 + Math.floor(uniform(seed, 'ozbot:liveExport:len', m) * 4), pct: -30 });
+      else if (u < 1 / 360 + 1 / 96 && !lx.shocks.length) this.liveExportShock({ pct: -25, months: 6 });
+    }
+  }
+
   /** An item-specific commodity shock (foot-and-mouth on beef, a wine tariff). pct is the peak % change. */
   commodityShock(item, pct, months) { addItemShock(this.ms.basket, item, pct, this.ms.m + 1, months); }
 
@@ -307,6 +348,7 @@ export class SharedEconomy {
 
     // 2. weather
     stepWeather(ms.weather, m, this.opts.seed, cal);
+    this._stepLiveExport(m);
 
     // 3. shocks: retire the ones that have finished recovering
     ms.shocks = ms.shocks.filter((s) => m < s.startM + s.months + 6);
@@ -521,6 +563,7 @@ export class SharedEconomy {
       if (!site) throw new Error('Unknown site: ' + siteId);
       const st = ms.shownStates[site.state] || {};
       const commodity = {}; for (const id of site.commodities) commodity[id] = com[id];
+      const trade = site.liveExport ? { trade: { liveExport: this.liveExport } } : {};
       const costs = { awardWageStep: ms.awardWageStep, wageGrowth: round(sh.wageGrowth), constructionCosts: round(sh.constructionCosts, 1), energyPrice: round(sh.energyPrice, 1), fuelPrice: round(ms.derived.fuelPrice, 0),
         financeRate: round(ms.derived[site.rateKey] ?? ms.derived.businessRate) };
       if (site.basin) costs.waterAllocation = { [site.basin]: round(ms.weather.waterAllocation[site.basin], 0) };
@@ -528,7 +571,7 @@ export class SharedEconomy {
         ...base, site: { id: site.id, title: site.title, town: site.town, state: site.state },
         region: { state: site.state, gsp: round(st.gspGrowth, 1), unemployment: round(st.u, 1), dwellingPrice: round(st.dwellingPrice, 1),
           weather: zoneView(ms.weather, site.weatherZone), enso: ms.weather.enso, iod: ms.weather.iod, ...this._siteExtras(site) },
-        commodity, costs, policy, shocks: this._shocksView(siteId), headlines,
+        commodity, ...trade, costs, policy, shocks: this._shocksView(siteId), headlines,
       };
     }
     const states = {};
@@ -546,7 +589,7 @@ export class SharedEconomy {
         pendingBudget: ms.pendingBudget ? structuredClone(ms.pendingBudget) : null },
       external: { currentAccountGDP: round(sh.currentAccountGDP), termsOfTrade: round(sh.termsOfTrade, 1), aud: round(sh.aud, 4), twi: round(sh.twi, 1) },
       world: { globalDemand: { china: round(ms.derived.globalDemand.china, 1), world: round(ms.derived.globalDemand.world, 1), services: round(ms.derived.globalDemand.services, 1) },
-        worldRate: round(sh.worldRate), riskAppetite: round(sh.riskAppetite, 1), commodityPrices: round(sh.commodityPrices, 1) },
+        worldRate: round(sh.worldRate), riskAppetite: round(sh.riskAppetite, 1), commodityPrices: round(sh.commodityPrices, 1), liveExport: this.liveExport },
       states, industries, commodity: com,
       weather: { enso: ms.weather.enso, iod: ms.weather.iod, zones, waterAllocation: { murray: round(ms.weather.waterAllocation.murray, 0) } },
       seats: { ...ms.seats, rbaStance: ms.rbaStance, treasurerStyle: ms.treasurerStyle, pendingCash: ms.pendingCash },
