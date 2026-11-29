@@ -35,6 +35,14 @@ export const SAVE_VERSION = 1;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const round = (x, d = 2) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : x);
 
+/**
+ * OzBot-only engine parameters, applied to every preset. Standalone Commonwealth keeps its own values.
+ * spreadMortgage: the gap between the cash rate and the mortgage rate households actually pay. The engine
+ * uses 2.6 points; Australian variable-rate owner-occupiers pay about 1.9 points over the cash rate
+ * (cal: the RBA's outstanding-loans rate, not the much higher advertised standard variable rate).
+ */
+export const OZBOT_PARAMS = { spreadMortgage: 1.9 };
+
 /** Opening positions. "real2026" uses the present-day figures in reference-data (November 2026). */
 export const START_PRESETS = {
   real2026: {
@@ -99,7 +107,7 @@ export class SharedEconomy {
     if (!validStart(start)) throw new Error('A game must start in January, April, July or October.');
     this.opts = {
       seed: (opts.seed ?? 20270101) >>> 0, preset: opts.preset || 'real2026', start: { year: start.year, month: start.month },
-      init: { ...preset.init, ...(opts.init || {}) }, params: { ...preset.params, ...(opts.params || {}) },
+      init: { ...preset.init, ...(opts.init || {}) }, params: { ...OZBOT_PARAMS, ...preset.params, ...(opts.params || {}) },
       driftFix: opts.driftFix !== false, engineEvents: !!opts.engineEvents, noise: opts.noise ?? 1,
     };
     this.sim = new Simulation(SharedEconomy.engineScenario(this.opts));
