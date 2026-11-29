@@ -317,3 +317,24 @@ policymaker seeds. The FSI peaks at about 50–67.
 - Visual checks at 1280×720, 1280×800, 1366×768, 1440×900 and 1920×1080; reduced motion; the lean
   build with artwork missing (menu and map fall back; the map offers a sector list).
 - `node tools/dev/living-preview.mjs --shots DIR` renders the living map in isolation.
+
+## 0.3.2 Foundations readiness and art sample (2026-11-28)
+
+- `tests/foundations.test.mjs` (13): staged-diff detection of every laboratory condition, story
+  selection for laboratory shocks and profile-gated chains, prediction answers per institution
+  (APRA, fiscal, monetary, supply-side, mixed), the how-it-works guide against each lag preset and
+  every mission, and Foundations wording.
+- `tests/art.test.mjs` (7): the houses manifest record against ART_PACK_02 5.1, stage-to-cell
+  mapping, anchor placement, and the delivery checks on synthetic sheets (mirrored light, floating
+  object, padding leak, stray and missing cells).
+- `tools/e2e/foundations-lab.cjs`: a laboratory activity at desktop and phone width (stage, projection,
+  export-collapse story, outcome, no prediction round, guides, no horizontal scroll) and Mission 6's
+  housing channel. Fails against the 0.3.1 build at the first laboratory check. Also plays the
+  export-boom and the four confidence stories at phone width and checks no story label is cut off.
+- `tools/e2e/lessons.cjs`: every guided lesson to the end at 390x844 (diagram on screen, step button
+  in reach, advance steps wait for the tap, prediction steps hide the shift until answered,
+  laboratory changes named as hypothetical, no errors or horizontal scroll).
+- `tools/e2e/art-sample.cjs` (after `node tools/art/build-harness.mjs`): delivery checks of the houses
+  sheets (`SAMPLE_DIR=dir` for a real delivery), anchor markers through the real renderer at 63
+  stage × variant × scale draws, and calibration crops at phone width.
+

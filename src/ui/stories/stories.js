@@ -146,6 +146,19 @@ export function storyView(opts = {}) {
         h('span', { class: 'story-name' }, ACTORS[id].short),
         (tagsBy[id] || []).map((tg) => h('span', { class: 'story-tag ' + (tg.theory ? 'theory' : tg.dir === 0 ? 'flat' : 'moved') }, h('b', null, tg.label), ' ', tg.value)));
     }));
+    keepLabelsInside();
+  }
+  /** On a narrow stage a label near the edge (households, the RBA) would be cut off: nudge it inside. */
+  function keepLabelsInside() {
+    const o = overlay.getBoundingClientRect?.();
+    if (!o || !o.width) return;
+    for (const el of overlay.children) {
+      el.style.marginLeft = '0px';
+      const r = el.getBoundingClientRect();
+      if (r.width >= o.width - 4) el.style.marginLeft = `${o.left + 2 - r.left}px`;
+      else if (r.left < o.left + 2) el.style.marginLeft = `${o.left + 2 - r.left}px`;
+      else if (r.right > o.right - 2) el.style.marginLeft = `${o.right - 2 - r.right}px`;
+    }
   }
   function renderFallback(frame) {
     if (ctx) { fallback.hidden = true; return; }
@@ -234,7 +247,7 @@ export function storyView(opts = {}) {
   document.addEventListener('visibilitychange', onVis);
   let ro = null;
   if (ctx && typeof ResizeObserver !== 'undefined') {
-    ro = new ResizeObserver(() => { if (st.dead) return; sizeCanvas(); draw(now()); schedule(); });
+    ro = new ResizeObserver(() => { if (st.dead) return; sizeCanvas(); draw(now()); schedule(); keepLabelsInside(); });
     ro.observe(canvas);
   }
   function destroy() {

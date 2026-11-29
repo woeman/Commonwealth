@@ -133,9 +133,12 @@ function brush(g, w, h, rnd, strength = 0.5) {
 const P = {
   houses(g, o) {
     const n = o.expanded ? 6 : 4 + (o.variant % 2);
-    // the street
-    g.fillStyle = 'rgba(120,112,98,0.8)';
-    g.beginPath(); g.moveTo(-17, 1.5); g.lineTo(17, 1.5); g.lineTo(19, -0.5); g.lineTo(-15, -0.5); g.closePath(); g.fill();
+    // the street (ground dressing: Art Pack 02 puts it on the pad, so a sheet can ask for it alone)
+    if (o.ground !== false) {
+      g.fillStyle = 'rgba(120,112,98,0.8)';
+      g.beginPath(); g.moveTo(-17, 1.5); g.lineTo(17, 1.5); g.lineTo(19, -0.5); g.lineTo(-15, -0.5); g.closePath(); g.fill();
+    }
+    if (o.ground === 'only') return;
     const roofs = [[PAL.terracotta, PAL.terraShade], [PAL.iron, PAL.ironShade], [PAL.terracotta, PAL.terraShade], [PAL.slate, PAL.navy]];
     const spots = [[-12, -2], [-4, -3], [4, -2], [12, -3], [-8, -9], [8, -9]];
     const order = spots.slice(0, n).sort((a, b) => a[1] - b[1]);
@@ -445,7 +448,7 @@ export function spriteImage(id, state, res = 2) {
   const def = SPRITES[id];
   if (!def) return null;
   const pb = state.stage === 'construction' || state.stage === 'expanding' ? Math.round((state.progress || 0) * 8) / 8 : 0;
-  const key = `${id}|${state.stage}|${pb}|${state.variant || 0}|${state.idle ? 1 : 0}${state.ageing ? 1 : 0}${state.stalled ? 1 : 0}${state.dry ? 1 : 0}|${res}`;
+  const key = `${id}|${state.stage}|${pb}|${state.variant || 0}|${state.idle ? 1 : 0}${state.ageing ? 1 : 0}${state.stalled ? 1 : 0}${state.dry ? 1 : 0}|${state.ground ?? ''}|${res}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const [sw, sh] = def.size;
@@ -469,7 +472,7 @@ function paintSprite(g, id, def, s) {
   const kind = id.split('.').pop();
   const painter = P[kind];
   const rnd = prng(hash(id) + (s.variant || 0) * 977 + (s.seed || 0));
-  const o = { variant: s.variant || 0, expanded: s.stage === 'expanded', dark: !!s.idle, rnd, dry: !!s.dry, progress: s.progress || 0, stalled: !!s.stalled };
+  const o = { variant: s.variant || 0, expanded: s.stage === 'expanded', dark: !!s.idle, rnd, dry: !!s.dry, progress: s.progress || 0, stalled: !!s.stalled, ground: s.ground ?? true };
   const [sw, sh] = def.size;
   if (s.stage === 'planned') { paintPlanned(g, def); return; }
   if (s.stage === 'foundations') { paintFoundations(g, def, o); return; }
