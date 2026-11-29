@@ -329,7 +329,11 @@ policymaker seeds. The FSI peaks at about 50–67.
   object, padding leak, stray and missing cells).
 - `tools/e2e/foundations-lab.cjs`: a laboratory activity at desktop and phone width (stage, projection,
   export-collapse story, outcome, no prediction round, guides, no horizontal scroll) and Mission 6's
-  housing channel. Fails against the 0.3.1 build at the first laboratory check.
+  housing channel. Fails against the 0.3.1 build at the first laboratory check. Also plays the
+  export-boom and the four confidence stories at phone width and checks no story label is cut off.
+- `tools/e2e/lessons.cjs`: every guided lesson to the end at 390x844 (diagram on screen, step button
+  in reach, advance steps wait for the tap, prediction steps hide the shift until answered,
+  laboratory changes named as hypothetical, no errors or horizontal scroll).
 - `tools/e2e/art-sample.cjs` (after `node tools/art/build-harness.mjs`): delivery checks of the houses
   sheets (`SAMPLE_DIR=dir` for a real delivery), anchor markers through the real renderer at 63
   stage × variant × scale draws, and calibration crops at phone width.

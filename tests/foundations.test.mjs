@@ -9,7 +9,7 @@ import { CHAINS, chainFor } from '../src/content/transmission.js';
 import { MISSIONS, MISSION_BY_ID } from '../src/content/missions.js';
 import { LESSON_PRESETS } from '../src/content/presets.js';
 import { buildPredictions } from '../src/edu/predictions.js';
-import { storyScript, evidenceFromPreview } from '../src/ui/stories/script.js';
+import { storyScript, evidenceFromPreview, beatFor } from '../src/ui/stories/script.js';
 import { stagedDiff, policyKeys, labKeys, hasPolicyChange, chainIdsForDiff, changeLabel, instrumentGuide, LAB_CONDITIONS } from '../src/ui/stories/decision.js';
 
 const foundations = (scenario = {}) => new Simulation({ profile: 'foundations', seed: 5, ...scenario });
@@ -64,6 +64,11 @@ test('laboratory shocks select their stories, and the stories are sized by the m
     [{ lab: { exports: -0.04 } }, 'export-collapse', 'X', -1],
     [{ lab: { costs: 0.01 } }, 'energy-shock', null, 0],
     [{ lab: { productivity: 0.02 } }, 'productivity-boom', null, 0],
+    [{ lab: { exports: 0.04 } }, 'export-boom', 'X', 1],
+    [{ lab: { confC: -0.03 } }, 'household-confidence-down', 'C', -1],
+    [{ lab: { confC: 0.03 } }, 'household-confidence-up', 'C', 1],
+    [{ lab: { confB: -0.05 } }, 'business-confidence-down', 'I', -1],
+    [{ lab: { confB: 0.05 } }, 'business-confidence-up', 'I', 1],
   ];
   for (const [changes, id, measure, dir] of cases) {
     const sim = staged(changes);
@@ -81,8 +86,27 @@ test('laboratory shocks select their stories, and the stories are sized by the m
 });
 
 test('a laboratory change with no story of its own shows none, rather than a wrong one', () => {
-  assert.deepEqual(chainsOf(staged({ lab: { confC: 0.03 } })), []);
-  assert.deepEqual(chainsOf(staged({ lab: { exports: 0.04 } })), [], 'export boom: no chain written yet');
+  assert.deepEqual(chainsOf(staged({ lab: { importPrice: 0.05 } })), []);
+  assert.deepEqual(chainsOf(staged({ lab: { labour: 0.02 } })), []);
+});
+
+test('confidence and export-boom stories: every beat is mapped, and the model moves the way the story says', () => {
+  for (const id of ['export-boom', 'household-confidence-down', 'household-confidence-up', 'business-confidence-down', 'business-confidence-up']) {
+    const ch = CHAINS.find((c) => c.id === id);
+    assert.ok(ch, id);
+    for (const st of ch.steps) assert.notEqual(beatFor(ch, st).source, 'generic', `${id}:${st.id} has a beat`);
+  }
+  // the model's own numbers: lower household confidence cuts spending and output; higher business
+  // confidence raises investment
+  const flowDir = (changes, id, measure) => {
+    const sim = staged(changes);
+    const s = storyScript(CHAINS.find((c) => c.id === id), evidenceFromPreview(sim, sim.preview()), { level: 'plain', mode: 'preview' });
+    return s.frames.flatMap((f) => f.flows).find((f) => f.measure === measure && !f.theory)?.dir;
+  };
+  assert.equal(flowDir({ lab: { confC: -0.03 } }, 'household-confidence-down', 'C'), -1, 'household spending falls');
+  assert.equal(flowDir({ lab: { confC: -0.03 } }, 'household-confidence-down', 'Y'), -1, 'real GDP falls');
+  assert.equal(flowDir({ lab: { confB: 0.05 } }, 'business-confidence-up', 'I'), 1, 'investment rises');
+  assert.equal(flowDir({ lab: { exports: 0.04 } }, 'export-boom', 'Y'), 1, 'export boom raises output');
 });
 
 // ---------------------------------------------------------------- profile-gated chains

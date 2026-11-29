@@ -4,6 +4,7 @@
 //    shows a projection, the AD–AS diagram and the export-collapse story, and after advancing records
 //    the outcome as a hypothetical condition (no prediction round about institutions).
 // 2. The fiscal and monetary panels explain tool, channel and timing.
+// 1b. The export-boom and confidence stories play for their laboratory conditions (phone).
 // 3. Mission 6 (housing switched on): a cash-rate cut offers the housing-channel story.
 const { chromium } = require('playwright');
 const path = require('path');
@@ -20,7 +21,7 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
     id: 'lab-activity', custom: true, kicker: 'Activity', title: 'Laboratory: an export shock', subtitle: 'Hypothetical conditions',
     briefing: { plain: 'Move a laboratory condition, watch the projection, then advance.', university: 'Comparative statics with hypothetical conditions.' },
     scenario: { id: 'lab-activity', title: 'Laboratory', profile: 'foundations', seed: 41, lags: 'none', init: { growth: 2.4, inflation: 2.6, unemployment: 4.4, cash: 3.6, confHalfLife: 6 }, scripted: [], randomEvents: false, noise: 0 },
-    instruments: ['spending', 'tax', 'cash'], controls: 'buttons', diagrams: ['adas'], lab: { only: ['exports', 'costs', 'productivity'] },
+    instruments: ['spending', 'tax', 'cash'], controls: 'buttons', diagrams: ['adas'], lab: { only: ['confC', 'confB', 'exports', 'costs', 'productivity'] },
     duration: 8, predictions: true, objectives: [], hints: [],
   };
   const sim = new Simulation({ profile: 'foundations', ...mission.scenario });
@@ -81,6 +82,31 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       check(overflow <= 1, `phone: no horizontal scroll (${overflow} px)`);
     }
+    await p.context().close();
+  }
+
+  // ---- 1b. export boom and confidence stories (phone)
+  {
+    const p = await open({ width: 390, height: 844 }, { fn: (a) => localStorage.setItem('cw.autosave', JSON.stringify(a)), arg: auto });
+    await p.click('.mc-foundations');
+    await p.click('.callout .btn.primary');
+    await p.waitForSelector('.lab-panel');
+    const close = await p.$('.modal button.primary'); if (close) await close.click();
+    const set = (label, v) => p.locator(`.lab-panel input[aria-label^="${label}"]`).evaluate((el, x) => { el.value = String(x); el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+    for (const [label, v, title] of [['Export demand', 0.05, 'Boom in export demand'], ['Household confidence', -0.03, 'Fall in household confidence'], ['Household confidence', 0.03, 'Rise in household confidence'], ['Business confidence', -0.05, 'Fall in business confidence'], ['Business confidence', 0.05, 'Rise in business confidence']]) {
+      await set('Export demand', 0); await set('Household confidence', 0); await set('Business confidence', 0);
+      await set(label, v);
+      await p.waitForTimeout(400);
+      const t = await p.textContent('.story .story-title').catch(() => '');
+      check(t.includes(title), `phone: ${label} ${v > 0 ? '+' : ''}${v * 100}% plays "${title}" (${t})`);
+      const clipped = await p.evaluate(() => {
+        const o = document.querySelector('.story .story-overlay')?.getBoundingClientRect();
+        return o ? [...document.querySelectorAll('.story .story-label')].filter((l) => { const r = l.getBoundingClientRect(); return r.left < o.left - 1 || r.right > o.right + 1; }).length : 0;
+      });
+      check(clipped === 0, `phone: no story label cut off at the edge (${clipped})`);
+      if (/household confidence/i.test(title) && v < 0) { await p.locator('.story').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + 'confidence-story-phone.png' }); }
+    }
+    check(p.errs.length === 0, 'stories: no page errors' + (p.errs.length ? ': ' + p.errs.join(' | ') : ''));
     await p.context().close();
   }
 

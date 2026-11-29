@@ -24,6 +24,24 @@
   `tests/fixtures/art/`, which is the procedural art re-cut into the sheet layout, not commissioned
   art) and saves phone-width calibration crops. The build accepts `CW_ASSETS_EXTRA` and `CW_OUT`.
 - Engine unchanged (regression fingerprints pass); 222 unit tests.
+- **Five more laboratory stories** (`src/content/transmission.js`, beats in `src/ui/stories/script.js`):
+  a boom in export demand, a fall and a rise in household confidence, and a fall and a rise in business
+  confidence. Every laboratory condition with a demand or supply story now has one (import prices and
+  labour supply still have none and show none). Confidence stories say what the model does: household
+  confidence scales the share of income spent, business confidence scales desired investment.
+- **Guided lessons on a phone** (`lessonScreen` in `src/ui/screens.js`). "Advance one quarter" steps
+  now wait for an Advance button instead of advancing as the step opens; a step that asks the student
+  to predict a staged change keeps the shift off the diagram until they answer; after advancing, the
+  diagram shows last quarter's before and after rather than a single point; a staged laboratory change
+  is named as a hypothetical condition and plays its town story. On phones the diagram sits above the
+  text with compact numbers and the step's buttons stay at the bottom of the screen. Lesson text no
+  longer says "Open the Economic Laboratory" (there is none on that screen), and the last step of
+  Module 2 no longer shifts AD while asking about a movement along it. `tools/e2e/lessons.cjs`.
+- **Main Street on a phone**: the town scrolls back into view when a quarter is played, so the
+  player sees the street react (it was scrolled off screen below the cards); a player who held steady
+  is no longer told "had you held steady"; the unemployment call no longer repeats the jobs line.
+- Story labels near the edge of a narrow stage (households, the RBA) are nudged inside instead of
+  being cut off.
 - **Main Street: Mission 1a as a game** (`src/ui/mainstreet/`, prototype). The Foundations recession
   mission now opens on Wattle Bend, a fictional timber town drawn in code. Each quarter the player
   plays one policy card (rail link, schools and roads, tax cut, hold, wind back), makes a one-tap
