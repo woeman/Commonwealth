@@ -6,8 +6,8 @@ import { diffPolicy } from '../../engine/sim.js';
 import { proposeBill, requiresLegislation } from '../../engine/ext/politics.js';
 import { getPath, setPath } from './common.js';
 import { roleOf } from './scenarios.js';
+import { autoFiscal } from '../../engine/autofiscal.js';
 
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 function deepAssign(a, b) { for (const [k, v] of Object.entries(b || {})) { if (v && typeof v === 'object' && !Array.isArray(v)) deepAssign(a[k] = a[k] || {}, v); else a[k] = structuredClone(v); } return a; }
 
 /** Is the political layer constraining the player (bills need the Senate)? */
@@ -16,54 +16,8 @@ export function politicsActive(sim) {
   return !!(P && P.constraints && !sim.scenario.politicsOff && roleOf(sim) !== 'governor');
 }
 
-/**
- * Autonomous fiscal authority (used when the player is the RBA Governor).
- * Annual budget each May (takes effect from the September quarter), plus an emergency
- * package if output contracts sharply. It reads only what a real government would see:
- * last quarter's published indicators. Returns { text } or null.
- */
-export function autoFiscal(sim) {
-  const s = sim.state, ind = s.ind;
-  const next = sim.dateOf(s.t + 1);
-  const pol = sim.effectivePolicy;
-  const F = (sim.flags.autoGov = sim.flags.autoGov || { decisions: [], lastEmergency: -99 });
-  let pa = pol.purchasesAdj || 0, ta = pol.transfersAdj || 0;
-  const gap = ind.outputGap, debt = ind.debtGDP, bal = ind.budgetGDP;
-  let text = null;
-  if (ind.gdpQ < -0.8 && s.t - F.lastEmergency > 6) {
-    pa += 0.006; ta += 0.006;
-    F.lastEmergency = s.t;
-    text = `Emergency stimulus: real GDP fell ${Math.abs(ind.gdpQ).toFixed(1)}% in the quarter. The government announces about $${Math.round(0.012 * ind.potentialGDP)}bn a year of extra spending and payments.`;
-  } else if (next.q === 3) {
-    const reasons = [];
-    if (gap < -1.5 || ind.cyclical > 1) {
-      const d = clamp(-gap * 0.0015, 0.001, 0.006);
-      pa += d; ta += d / 2;
-      reasons.push(`spare capacity (output gap ${gap.toFixed(1)}%) justifies support for demand`);
-    } else if (gap > 1 || ind.cpi > 4) {
-      pa = Math.min(pa, 0) - 0.003; ta = Math.min(ta, 0) - 0.001;
-      reasons.push(`with the economy running hot (output gap ${gap.toFixed(1)}%, inflation ${ind.cpi.toFixed(1)}%) stimulus is withdrawn and the budget tightened to support the Reserve Bank`);
-    } else if (gap > 0.5 && pa + ta > 0.0005) {
-      pa *= 0.5; ta *= 0.5;
-      reasons.push('the economy is near capacity, so temporary stimulus is withdrawn');
-    } else if ((debt > 55 || bal < -3) && gap > -0.8) {
-      pa -= 0.002; ta -= 0.001;
-      reasons.push(`debt of ${debt.toFixed(0)}% of GDP and a deficit of ${Math.abs(Math.min(0, bal)).toFixed(1)}% call for gradual repair`);
-    } else if (bal > 1.5 && debt < 30) {
-      ta += 0.002;
-      reasons.push('a comfortable surplus funds modest increases in payments');
-    } else {
-      reasons.push('settings are broadly appropriate, so the budget is largely unchanged');
-    }
-    text = `Budget ${next.year}–${String((next.year + 1) % 100).padStart(2, '0')}: ${reasons.join('; ')}.`;
-  }
-  if (!text) return null;
-  pa = clamp(pa, -0.03, 0.04); ta = clamp(ta, -0.02, 0.03);
-  sim.stage({ purchasesAdj: +pa.toFixed(5), transfersAdj: +ta.toFixed(5) }, 'Autonomous government: ' + text);
-  F.decisions = [...F.decisions.slice(-39), { t: s.t + 1, text }];
-  sim.log.push({ t: s.t + 1, type: 'gov', text: 'Government: ' + text });
-  return { text };
-}
+// The fiscal rules themselves live in the engine folder so that hosts without this UI can use them.
+export { autoFiscal };
 
 const BILL_KIND = (key) => {
   const k = key.split('.')[0];
