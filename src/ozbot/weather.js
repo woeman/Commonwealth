@@ -29,6 +29,7 @@ export const ZONES = {
   swWA: { label: 'South-west Western Australia', state: 'WA', enso: 0.1, iod: 0.3, fire: { 12: 0.7, 1: 1, 2: 1, 3: 0.6 } },
   tas: { label: 'Tasmania', state: 'TAS', enso: 0.2, iod: 0.3, fire: { 12: 0.4, 1: 0.8, 2: 0.8, 3: 0.4 } },
   topEnd: { label: 'Top End', state: 'NT', enso: 0.45, iod: 0.05, fire: { 6: 0.5, 7: 0.8, 8: 1, 9: 1, 10: 0.7 }, cyclone: 0.7 },
+  barkly: { label: 'Barkly Tableland and the Gulf fall', state: 'NT', enso: 0.5, iod: 0.05, fire: { 7: 0.4, 8: 0.8, 9: 1, 10: 1, 11: 0.6 }, cyclone: 0.2 },
   centre: { label: 'Central Australia', state: 'NT', enso: 0.4, iod: 0.1, fire: { 9: 0.4, 10: 0.6, 11: 0.6, 12: 0.4 } },
 };
 export const ZONE_IDS = Object.keys(ZONES);
@@ -36,9 +37,11 @@ export const ZONE_IDS = Object.keys(ZONES);
 /** The zone that stands for each state in state-level summaries. */
 export const STATE_ZONE = { NSW: 'nswCoast', VIC: 'vicCoast', QLD: 'qldCoast', WA: 'swWA', SA: 'riverland', TAS: 'tas', NT: 'topEnd', ACT: 'alpine' };
 
+const newZone = () => ({ rainfallAnomaly: 0, soilMoisture: 0.5, fireDanger: 0, heat: 0, cycloneRisk: 0, snowDepth: 0, fuelLoad: 0.5 });
+
 export function initWeather() {
   const zones = {};
-  for (const id of ZONE_IDS) zones[id] = { rainfallAnomaly: 0, soilMoisture: 0.5, fireDanger: 0, heat: 0, cycloneRisk: 0, snowDepth: 0, fuelLoad: 0.5 };
+  for (const id of ZONE_IDS) zones[id] = newZone();
   return { ensoIdx: 0, iodIdx: 0, enso: 0, iod: 0, zones, waterAllocation: { murray: 100 } };
 }
 
@@ -53,7 +56,7 @@ export function stepWeather(w, m, seed, cal) {
   w.enso = phase(w.ensoIdx); w.iod = phase(w.iodIdx);
   let murraySoil = 0;
   for (const id of ZONE_IDS) {
-    const z = ZONES[id], s = w.zones[id];
+    const z = ZONES[id], s = w.zones[id] || (w.zones[id] = newZone());   // a zone added since the save was made starts from normal
     const rain = clamp(-z.enso * w.ensoIdx - z.iod * w.iodIdx + 0.45 * normal(seed, 'ozbot:rain:' + id, m), -1, 1);
     s.rainfallAnomaly = rain;
     s.soilMoisture = clamp(s.soilMoisture + 0.10 * rain + 0.03 * (0.5 - s.soilMoisture), 0, 1);

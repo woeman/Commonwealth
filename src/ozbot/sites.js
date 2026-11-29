@@ -1,9 +1,9 @@
-// The five sub-game sites: where each one is, which parts of the shared economy it reads, and how much
+// The six sub-game sites: where each one is, which parts of the shared economy it reads, and how much
 // its results can move the nation (the "one firm is not the economy" rule: only the mine is big enough
 // to be visible nationally). Weights are starting calibrations (cal), tuned as each sub-game is connected.
 //
 // feedback.channel: which national demand term a sub-game report shifts
-//   'X'   exports                (mine, farm, vineyard)
+//   'X'   exports                (mine, farm, station, vineyard)
 //   'Idw' dwelling investment    (Mountainside)
 //   'C'   household consumption  (restaurants)
 // feedback.weight: national proportional shift per unit of "activity" in a report, where activity is the
@@ -14,6 +14,12 @@ export const SITES = {
     id: 'kurrajong', title: 'Kurrajong Downs', kind: 'farm', town: 'Dalby', area: 'Darling Downs', state: 'QLD',
     industry: 'AGR', commodities: ['beef', 'wheat', 'barley', 'cotton'], rateKey: 'farmRate', rateMargin: 0.6,
     weatherZone: 'qldInland', basin: null,
+    feedback: { channel: 'X', weight: 0.002 },
+  },
+  station: {
+    id: 'station', title: 'Bullwaddy Station', kind: 'station', town: 'Tennant Creek', area: 'Barkly Tableland', state: 'NT',
+    industry: 'AGR', commodities: ['beef'], rateKey: 'farmRate', rateMargin: 0.6,
+    weatherZone: 'barkly', basin: null, liveExport: true,
     feedback: { channel: 'X', weight: 0.002 },
   },
   mountainside: {
