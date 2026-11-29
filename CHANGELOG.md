@@ -21,6 +21,31 @@
 - `tools/e2e/command.cjs` closes dialogs from the top down and logs `STACKED DIALOGS` if more than
   one is ever open; it previously timed out about one run in two on the Commonwealth profile.
 
+## Unreleased (0.3.2) · Foundations lesson readiness and the first Art Pack 02 sample
+
+- **Laboratory conditions now count as staged changes in Foundations** (`src/ui/stories/decision.js`).
+  Before, moving a laboratory slider showed "No policy changes staged", no projection, no story and
+  no recorded outcome; the energy-cost, export-collapse and productivity stories could never play.
+  Hypothetical conditions are labelled as such in the decision record and the outcome, and they do
+  not trigger the institution prediction round or the "justify your decision" prompt.
+- **Profile-gated stories**: story selection passes the activity's profile to `chainFor`, so Mission 6
+  (housing on) offers the housing channel and a floating-dollar activity the exchange-rate chain.
+- **Explanations**: the APRA serviceability buffer is attributed to APRA (it was marked as fiscal
+  policy in Mission 6's predictions); a fiscal plus supply-side mix is no longer explained as a cash
+  rate change; "RBA Board" becomes the Monetary Policy Board in Foundations text; Mission 1c no longer
+  says "fiscal acts faster" without saying it holds only once a measure is legislated. The fiscal and
+  monetary panels gain a "How it works" note (tool, channel, timing) whose timing sentence is read
+  from the activity's own lag parameters.
+- **Art Pack 02 pipeline, one family**: the detached houses (`sprite.bld.houses` and its pad) are
+  declared in the manifest with their sheet layout (awaited: until the files arrive the procedural
+  placeholder is drawn). `src/assets/sheets.js` maps engine stages to sheet cells, places cells by
+  their anchor and runs the delivery-checklist checks; the renderer draws pads under shadows and
+  structures from sheets when loaded (`sheetLoader.js`). `tools/art/` holds a calibration harness;
+  `tools/e2e/art-sample.cjs` checks a delivery (or the placeholder calibration sample in
+  `tests/fixtures/art/`, which is the procedural art re-cut into the sheet layout, not commissioned
+  art) and saves phone-width calibration crops. The build accepts `CW_ASSETS_EXTRA` and `CW_OUT`.
+- Engine unchanged (regression fingerprints pass); 222 unit tests.
+
 ## 0.3.1 — 2026-11-28 · Interim mobile app
 
 - **Installable home-screen app**: `npm run build:app` wraps the single-file build in `dist/app/`

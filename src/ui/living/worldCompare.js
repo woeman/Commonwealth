@@ -6,6 +6,7 @@ import { loadImage } from '../../assets/registry.js';
 import { timelineFor, frameAt, siteStates, compareFrames, summarise, FAMILIES } from '../../world/development.js';
 import { activityFor } from '../../world/activity.js';
 import { createWorldRenderer } from './world/renderer.js';
+import { loadSpriteSheets } from './world/sheetLoader.js';
 import { visualPrefs } from './world/quality.js';
 import { IMG_W, IMG_H } from './hotspots.js';
 
@@ -29,7 +30,7 @@ export function worldTable(sims) {
   return { rows, from: first?.t, to: worlds.map((f) => f?.t) };
 }
 
-function paint(canvas, img, world) {
+function paint(canvas, img, world, sheets) {
   const W = 560, H = Math.round(W * IMG_H / IMG_W), dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.aspectRatio = `${IMG_W} / ${IMG_H}`;
   const g = canvas.getContext('2d');
@@ -39,6 +40,7 @@ function paint(canvas, img, world) {
   if (img) g.drawImage(img, 0, 0, IMG_W, IMG_H); else { g.fillStyle = '#2b5f73'; g.fillRect(0, 0, IMG_W, IMG_H); }
   const r = createWorldRenderer();
   try { if (img) r.setPainting(img); } catch { /* optional */ }
+  r.setSheets(sheets);
   r.setState(world, { snap: true });
   const prefs = { ...visualPrefs({ visual: { quality: 'static' } }), still: true, density: 0.6 };
   // sprites drawn larger than life would mislead at thumbnail size: keep the true scale
@@ -51,7 +53,7 @@ export function worldCompareView(sims, names) {
   const tbl = worldTable(pair);
   const canv = pair.map(() => h('canvas', { class: 'wc-canvas', role: 'img' }));
   pair.forEach((s, k) => canv[k].setAttribute('aria-label', `The economy at the end of “${names[k]}”, reconstructed from the run's own history.`));
-  loadImage('map.livingEconomy').then((img) => pair.forEach((s, k) => { const w = worldOf(s); if (w) paint(canv[k], img, w); })).catch(() => {});
+  Promise.all([loadImage('map.livingEconomy'), loadSpriteSheets().catch(() => ({}))]).then(([img, sheets]) => pair.forEach((s, k) => { const w = worldOf(s); if (w) paint(canv[k], img, w, sheets); })).catch(() => {});
   const pct = (v) => (Number.isFinite(v) ? (v >= 0 ? '+' : '') + v.toFixed(1) + '%' : '—');
   return h('div', { class: 'wc' },
     h('div', { class: 'wc-pair' }, pair.map((s, k) => h('figure', { class: 'wc-fig' }, canv[k], h('figcaption', null, names[k], h('span', { class: 'muted small' }, ` · ${s.dateLabel(tbl.to[k])}`))))),

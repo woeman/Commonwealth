@@ -134,6 +134,12 @@
 .fd-instrument.panel.locked { opacity: 1; filter: saturate(.35); background: var(--panel-2); box-shadow: none; }
 .fd-instrument.panel.locked > :not(.panel-head) { opacity: .7; }
 .fd-instrument.panel.locked::after { top: auto; bottom: -11px; right: 14px; border-radius: 2px; font-family: var(--font-label); font-weight: 400; }
+.fd-how { margin: 4px 0 10px; font-size: .9rem; }
+.fd-how summary { cursor: pointer; font-family: var(--font-label); font-size: .74rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); padding: 4px 0; min-height: 32px; display: flex; align-items: center; }
+.fd-how dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 4px 0 0; }
+.fd-how dt { font-weight: 600; color: var(--ink-2); }
+.fd-how dd { margin: 0; color: var(--ink); line-height: 1.4; }
+@media (max-width: 560px) { .fd-how dl { grid-template-columns: 1fr; gap: 2px; } .fd-how dd { margin-bottom: 6px; } }
 .fd-locked-note { font-family: var(--font-serif); font-style: italic; font-size: 1.05rem; color: var(--ink-3); margin: 8px 0 0; }
 
 /* ---------- the rail: decision record, time, hints, objectives ---------- */

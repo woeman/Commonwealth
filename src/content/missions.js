@@ -126,7 +126,7 @@ const M1B = {
   id: 'm1b', module: 5, number: '1b', title: 'Escape the Recession', subtitle: 'Monetary policy only',
   start: { growth: -1.2, inflation: 1.4, unemployment: 7.2, cash: 3.6 },
   briefing: {
-    plain: recessionBriefing.plain + ' This time you are the Reserve Bank Board. You can change the cash rate. The government is keeping the budget unchanged.',
+    plain: recessionBriefing.plain + ' This time you sit on the Reserve Bank\'s Monetary Policy Board. You can change the cash rate target. The government is keeping the budget unchanged.',
     university: recessionBriefing.university + ' Use expansionary monetary policy only. A lower cash rate lowers borrowing costs, which supports consumption and investment. Expect a lag: banks pass changes on and borrowers respond over several quarters.',
   },
   learningOutcomes: [
@@ -155,7 +155,7 @@ const M1B = {
   },
   reflection: [
     ...recessionReflection,
-    'Monetary policy took longer to work than fiscal policy in Mission 1a. Give two reasons why.',
+    'In this model, monetary policy took longer to change spending than fiscal policy did in Mission 1a. Give two reasons why. Would fiscal policy still be faster if you counted the months it takes to decide and legislate a budget measure?',
   ],
   achievements: ['central-banker'],
 };
@@ -165,7 +165,7 @@ const M1C = {
   start: { growth: -1.2, inflation: 1.4, unemployment: 7.2, cash: 3.6 },
   briefing: {
     plain: recessionBriefing.plain + ' Now you control both the budget and the cash rate. Try to recover without leaving a large budget deficit behind.',
-    university: recessionBriefing.university + ' Coordinate fiscal and monetary policy. Consider timing (fiscal acts faster) and the budget position at the end of the mission.',
+    university: recessionBriefing.university + ' Coordinate fiscal and monetary policy. Consider timing: in this model a budget measure adds to demand as soon as it applies, while a cash-rate change works gradually through borrowing costs. In practice fiscal measures can take months to decide and legislate, whereas the RBA can move at its next meeting. Consider also the budget position at the end of the mission.',
   },
   learningOutcomes: [
     'Compare fiscal and monetary policy as tools of demand management.',
@@ -181,7 +181,7 @@ const M1C = {
   predictions: true,
   role: 'both',
   hints: [
-    { at: 'start', text: 'You now have two tools. Which acts faster? Which leaves the budget in better shape?' },
+    { at: 'start', text: 'You now have two tools. Once in place, which one changes spending faster in this scenario? Which leaves the budget in better shape?' },
     { at: 'quarter:3', text: 'Check the budget balance as well as the headline indicators.' },
     { at: 'condition:overheating', text: 'Two expansionary policies together can overshoot. Consider easing back one of them.' },
   ],
