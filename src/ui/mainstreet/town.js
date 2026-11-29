@@ -14,6 +14,7 @@ const C = {
 /** HTML label anchors, in canvas units. */
 export const PLACES = {
   mill: { x: 205, y: 150 }, site: { x: 760, y: 120 }, cafe: { x: 330, y: 268 }, jobs: { x: 640, y: 268 }, street: { x: 480, y: 470 },
+  extra: { x: 770, y: 196 },
 };
 
 const STREET_Y = 404;            // shopfront base line (footpath edge)
@@ -132,6 +133,38 @@ function site(ctx, f, t, still) {
   }
 }
 
+/** Power poles and wires (Mission 3). Pulses travel faster and glow warmer as energy prices rise. */
+function powerLines(ctx, f, t, still) {
+  const poles = [70, 400, 720, 940], top = 176;
+  ctx.strokeStyle = shade(C.navy7, 0.15); ctx.lineWidth = 3;
+  for (const x of poles) { ctx.beginPath(); ctx.moveTo(x, 300); ctx.lineTo(x, top); ctx.stroke(); rect(ctx, x - 14, top + 6, 28, 3, shade(C.navy7, 0.15)); }
+  const hot = f.energy || 0;
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i < poles.length - 1; i++) {
+      const a = poles[i], b = poles[i + 1], y = top + 7 + k * 0, off = k ? 12 : -12;
+      ctx.strokeStyle = rgba(C.ink, 0.55); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(a + off, y); ctx.quadraticCurveTo((a + b) / 2, y + 22, b + off, y); ctx.stroke();
+      // energy pulses along the wire: count and colour follow the energy price index
+      const n = 1 + Math.round(hot * 3);
+      for (let j = 0; j < n; j++) {
+        const u = ((j / n) + (still ? 0.3 : t * (0.08 + hot * 0.25)) + i * 0.17 + k * 0.5) % 1;
+        const px = a + off + (b - a) * u, py = y + 22 * 2 * u * (1 - u) * 0.98;
+        ctx.beginPath(); ctx.arc(px, py, 2.4 + hot * 1.6, 0, Math.PI * 2);
+        ctx.fillStyle = rgba(hot > 0.5 ? C.ochre5 : C.gold3, 0.55 + hot * 0.4); ctx.fill();
+      }
+    }
+  }
+}
+
+/** Help-wanted boards in shop windows (Mission 2): a blank card with a star, never painted text. */
+function helpWanted(ctx, s) {
+  const x = s.x + s.w - 34, y = STREET_Y - 58;
+  rect(ctx, x, y, 22, 26, C.ivory);
+  ctx.strokeStyle = C.ochre5; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, 22, 26);
+  star(ctx, x + 11, y + 11, 6, C.ochre5);
+  rect(ctx, x + 4, y + 20, 14, 2, C.ochre5);
+}
+
 function backdropTrees(ctx, t, still) {
   const sway = still ? 0 : Math.sin(t * 0.8) * 1.5;
   gum(ctx, 330, 300, 0.9, sway); gum(ctx, 470, 304, 1.1, -sway); gum(ctx, 600, 300, 0.8, sway); gum(ctx, 920, 306, 1, sway);
@@ -242,10 +275,12 @@ export function drawStreet(ctx, f, { t = 0, still = false, highlight = null } = 
   sky(ctx, f, t, still);
   mill(ctx, f, t, still);
   site(ctx, f, t, still);
+  if (f.energy != null) powerLines(ctx, f, t, still);
   backdropTrees(ctx, t, still);
   street(ctx);
   const openSet = new Set(SHOP_OPEN_ORDER.slice(0, f.shopsOpen));
   for (const s of SHOPS) shopfront(ctx, s, s.id === 'jobs' || openSet.has(s.id), f, t, still);
+  if (f.helpWanted) SHOP_OPEN_ORDER.filter((id) => openSet.has(id)).slice(0, f.helpWanted).forEach((id) => helpWanted(ctx, SHOPS.find((s) => s.id === id)));
   cafeTables(ctx, f, still, t);
   // the job queue: from the job centre door, leftwards along the footpath
   for (let i = 0; i < f.queue; i++) {

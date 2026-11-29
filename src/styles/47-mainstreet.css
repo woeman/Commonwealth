@@ -82,6 +82,12 @@
 .ms-card.tone-expand { border-left-color: var(--accent); }
 .ms-card.tone-contract { border-left-color: var(--bad); }
 .ms-card.tone-hold { border-left-color: var(--line-2); }
+.ms-card.tone-supply { border-left-color: var(--good); }
+.ms-h3.hand { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px dotted var(--line); }
+.ms-h3.hand::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+.ms-h3.hand-rba::before { background: var(--accent); }
+.ms-impact strong.good { color: var(--good); } .ms-impact strong.bad { color: var(--bad); }
+.ms-impact .muted { display: block; font-size: .8rem; margin-top: 4px; }
 .ms-card.picked { outline: 3px solid var(--gold); outline-offset: 1px; background: var(--panel); }
 .ms-card-icon { color: var(--gold); flex: 0 0 28px; margin-top: 2px; }
 .ms-card-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -123,6 +129,14 @@
 .ms-promo { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: space-between; padding: 14px 18px; margin: 8px 0 14px; border: 1px solid var(--gold); border-left: 6px solid var(--gold); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); }
 .ms-promo h2 { margin: 0 0 4px; font-family: var(--font-serif); }
 .ms-promo p { margin: 0; max-width: 60ch; }
+.ms-promo { flex-direction: column; align-items: stretch; }
+.ms-promo-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.ms-promo-item { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line-2); border-left: 5px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); color: var(--ink); font: inherit; cursor: pointer; transition: transform .15s var(--ease), box-shadow .15s var(--ease); }
+.ms-promo-item:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.ms-promo-item strong { font-family: var(--font-serif); font-size: 1.12rem; }
+.ms-promo-item .small { font-size: .84rem; color: var(--ink-2); }
+.ms-promo-item .go { font-family: var(--font-label); font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin-top: 2px; }
+.ms-promo-item.done { border-left-color: var(--good); }
 
 @keyframes ms-pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes ms-blink { 50% { opacity: .45; } }
@@ -153,3 +167,12 @@
   .ms-panel h2 { font-size: 1.3rem; }
   .ms-person .says { font-size: .85rem; }
 }
+
+/* two-handed quarters (Mission 3): keep both hands and the call in view */
+@media (min-width: 980px) {
+  .ms-panel { max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain; }
+  .ms-panel.two-hands .ms-cards { grid-template-columns: 1fr 1fr; }
+}
+.ms-panel.two-hands .ms-card { padding: 8px 10px; }
+.ms-panel.two-hands .ms-card .blurb { display: none; }
+.ms-panel.two-hands .ms-card.picked .blurb { display: block; }

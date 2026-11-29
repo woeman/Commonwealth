@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Main Street: Missions 2 and 3 as games** (`src/ui/mainstreet/chapters.js`). Each playable
+  mission is now a chapter (cards, residents, Gazette dispatches, calls, scoring) on the shared
+  Main Street screen. *The Inflation Crisis* puts Wattle Bend in a boom: one card a quarter (lift
+  the cash rate a half or a full point, defer the stadium, raise income tax, hold, later ease), with
+  a home loan rate on the street, help-wanted signs while unemployment is below 5%, and four
+  residents who read jobs, café costs, mortgage rates and real deposit rates. Over-tightening
+  crashes the boom; one small rise is not enough. *The Stagflation Dilemma* deals two hands each
+  quarter, one Reserve Bank card and one Treasury card (public works, energy bill relief, skills,
+  research and grid upgrades, wind back, hold), so the "no single tool" lesson is the mechanic.
+  Power lines pulse with the energy price index and an illustrative household power bill is scaled
+  from it. Each reveal compares inflation and unemployment with holding steady. Cards are ordinary
+  instruments within each mission's own list, so calibration and report cards are unchanged; the
+  campaign's Main Street panel lists all three. `tests/mainstreet-chapters.test.mjs` checks that
+  measured plans earn three stars, idle and over-tightening plans do not, and no single-hand plan
+  wins Mission 3; `tools/e2e/mainstreet.cjs` plays all three on desktop and phone.
 - **Main Street: Mission 1a as a game** (`src/ui/mainstreet/`, prototype). The Foundations recession
   mission now opens on Wattle Bend, a fictional timber town drawn in code. Each quarter the player
   plays one policy card (rail link, schools and roads, tax cut, hold, wind back), makes a one-tap

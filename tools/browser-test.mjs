@@ -69,7 +69,7 @@ await test('foundations mission: stage, predict, transmission, advance', async (
 await test('main street: play a card, make the call, see the town respond', async () => {
   const p = await page({ reducedMotion: true });
   await p.click('.mc-foundations');
-  await p.click('.ms-promo .btn');
+  await p.click('.ms-promo-item[data-mission="m1a"]');
   await p.waitForSelector('.ms-canvas');
   await p.click('.ms-panel .btn.primary');
   await p.click('.ms-card >> nth=0');
@@ -79,6 +79,21 @@ await test('main street: play a card, make the call, see the town respond', asyn
   await p.click('.ms-panel >> text=See the economics');
   await p.waitForSelector('.modal svg.adas');
   noErrors(p); await shot(p, 'mainstreet'); await p.context().close();
+});
+
+await test('main street mission 3: two cards a quarter (Reserve Bank and Treasury)', async () => {
+  const p = await page({ reducedMotion: true });
+  await p.click('.mc-foundations');
+  await p.click('.ms-promo-item[data-mission="m3"]');
+  await p.waitForSelector('.ms-canvas');
+  await p.click('.ms-panel .btn.primary');
+  await p.click('.ms-card[data-card="hike"]');
+  assert(await p.$('.ms-call[hidden]'), 'the call should wait for the Treasury card');
+  await p.click('.ms-card[data-card="works"]');
+  await p.click('.ms-call-opts .btn >> nth=0');
+  await p.waitForSelector('.ms-verdict');
+  assert((await p.textContent('.ms-panel .kicker')).includes('Lift rates a half-point + Fund public works'), 'both cards should be played');
+  noErrors(p); await shot(p, 'mainstreet-m3'); await p.context().close();
 });
 
 await test('every campaign mission plays to its report card', async () => {
