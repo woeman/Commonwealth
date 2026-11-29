@@ -130,7 +130,8 @@ const STANCE = {
   'fiscal-spending-up': 1, 'fiscal-spending-down': -1, 'tax-cut': 1, 'tax-rise': -1, 'transfers-up': 1, 'transfers-down': -1,
   'cash-cut': 1, 'cash-rise': -1, 'cash-cut-open': 1, 'housing-channel': 1,
   'supply-infrastructure': 1, 'supply-training': 1, 'supply-research': 1,
-  'energy-shock': -1, 'export-collapse': -1, 'productivity-boom': 1,
+  'energy-shock': -1, 'export-collapse': -1, 'productivity-boom': 1, 'export-boom': 1,
+  'household-confidence-down': -1, 'household-confidence-up': 1, 'business-confidence-down': -1, 'business-confidence-up': 1,
 };
 /** Stance of a chain not listed above, read from its trigger. */
 export function chainStance(chain) {
@@ -200,6 +201,19 @@ const OVERRIDES = {
   'housing-channel:ad': { focus: ['homes', 'shop', 'build'], flows: [F('homes', 'shop', 'money', 'C'), F('bank', 'build', 'loan', 'I')], tags: [T('shop', 'AD')], props: [{ id: 'crane', measure: 'I' }], measure: 'AD' },
   'export-collapse:x': { focus: ['port', 'factory'], flows: [F('factory', 'port', 'goods', 'X')], tags: [T('port', 'X')], props: [{ id: 'ship', measure: 'X' }], measure: 'X' },
   'export-collapse:ad': { focus: ['port', 'factory', 'shop', 'homes'], flows: [F('factory', 'port', 'goods', 'X'), F('homes', 'shop', 'money', 'C')], tags: [T('shop', 'AD')], measure: 'AD' },
+  'export-boom:x': { focus: ['port', 'factory'], flows: [F('factory', 'port', 'goods', 'X')], tags: [T('port', 'X')], props: [{ id: 'ship', measure: 'X' }], measure: 'X' },
+  'export-boom:ad': { focus: ['port', 'factory', 'shop', 'homes'], flows: [F('factory', 'port', 'goods', 'X'), F('homes', 'shop', 'money', 'C')], tags: [T('shop', 'AD')], measure: 'AD' },
+  // confidence: the mood beat shows the spending decision itself (households at the shop, firms at the building site)
+  'household-confidence-down:mood': { focus: ['homes'], flows: [F('homes', 'shop', 'money', 'C')], tags: [T('homes', 'C')], props: [{ id: 'wallet', measure: 'C' }], measure: 'C' },
+  'household-confidence-up:mood': { focus: ['homes'], flows: [F('homes', 'shop', 'money', 'C')], tags: [T('homes', 'C')], props: [{ id: 'wallet', measure: 'C' }], measure: 'C' },
+  'household-confidence-down:ad': { focus: ['homes', 'shop', 'factory'], flows: [F('homes', 'shop', 'money', 'C'), F('factory', 'shop', 'goods', 'Y')], tags: [T('shop', 'AD')], props: [{ id: 'crowd', measure: 'C' }], measure: 'AD' },
+  'household-confidence-up:ad': { focus: ['homes', 'shop', 'factory'], flows: [F('homes', 'shop', 'money', 'C'), F('factory', 'shop', 'goods', 'Y')], tags: [T('shop', 'AD')], props: [{ id: 'crowd', measure: 'C' }], measure: 'AD' },
+  'business-confidence-down:mood': { focus: ['factory', 'build'], flows: [F('factory', 'build', 'money', 'I')], tags: [T('factory', 'I')], props: [{ id: 'crane', measure: 'I' }], measure: 'I' },
+  'business-confidence-up:mood': { focus: ['factory', 'build'], flows: [F('factory', 'build', 'money', 'I')], tags: [T('factory', 'I')], props: [{ id: 'crane', measure: 'I' }], measure: 'I' },
+  'business-confidence-down:inv': { focus: ['factory', 'build'], flows: [F('factory', 'build', 'money', 'I')], tags: [T('build', 'I')], props: [{ id: 'crane', measure: 'I' }], measure: 'I' },
+  'business-confidence-up:inv': { focus: ['factory', 'build'], flows: [F('factory', 'build', 'money', 'I')], tags: [T('build', 'I')], props: [{ id: 'crane', measure: 'I' }], measure: 'I' },
+  'business-confidence-down:ad': { focus: ['factory', 'build', 'shop', 'homes'], flows: [F('factory', 'build', 'money', 'I'), F('homes', 'shop', 'money', 'C')], tags: [T('shop', 'AD')], props: [{ id: 'crane', measure: 'I' }], measure: 'AD' },
+  'business-confidence-up:ad': { focus: ['factory', 'build', 'shop', 'homes'], flows: [F('factory', 'build', 'money', 'I'), F('homes', 'shop', 'money', 'C')], tags: [T('shop', 'AD')], props: [{ id: 'crane', measure: 'I' }], measure: 'AD' },
   'energy-shock:p': { focus: ['shop'], flows: [F('factory', 'shop', 'goods', 'Y')], tags: [T('shop', 'P', -1)], props: [{ id: 'pricetag', measure: 'P', sense: -1 }], measure: 'P', sense: -1 },
   'energy-shock:u': { focus: ['homes', 'factory'], flows: [F('homes', 'factory', 'workers', 'u', -1)], tags: [T('homes', 'u', -1)], props: [{ id: 'lights', measure: 'u', sense: -1 }], measure: 'u', sense: -1 },
   'productivity-boom:cost': { focus: ['factory', 'shop'], flows: [F('factory', 'shop', 'goods', 'Y')], tags: [T('factory', 'sras', -1)], props: [{ id: 'gear', measure: 'Ystar' }], measure: 'sras', sense: -1 },

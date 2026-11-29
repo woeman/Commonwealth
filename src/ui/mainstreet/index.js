@@ -45,6 +45,7 @@ export function mainStreetScreen(root, params = {}) {
   const labels = h('div', { class: 'ms-labels', 'aria-hidden': 'true' });
   const callouts = h('div', { class: 'ms-callouts', 'aria-live': 'polite' });
   const curtain = h('div', { class: 'ms-curtain', hidden: true });
+  const stageEl = h('div', { class: 'ms-stage' }, h('div', { class: 'ms-world' }, canvas, labels), callouts, curtain);
   const sceneCaption = h('p', { class: 'ms-caption' });
   const hud = h('div', { class: 'ms-hud' });
   const people = h('div', { class: 'ms-people' });
@@ -59,7 +60,7 @@ export function mainStreetScreen(root, params = {}) {
     hud,
     h('div', { class: 'ms-body' },
       h('div', { class: 'ms-left' },
-        h('div', { class: 'ms-stage' }, h('div', { class: 'ms-world' }, canvas, labels), callouts, curtain),
+        stageEl,
         sceneCaption,
         people),
       panel));
@@ -231,7 +232,7 @@ export function mainStreetScreen(root, params = {}) {
         const truth = callAnswer(call, before[call.metric], after[call.metric]);
         called = truth === answer;
         g.calls++; if (called) { g.right++; g.streak++; g.bestStreak = Math.max(g.bestStreak, g.streak); } else g.streak = 0;
-        const marked = [{ prompt: call.ask, answer: call.options[answer], correctAnswer: call.options[truth], correct: called, concept: call.concept, explain: callExplain(call, before, after, without) }];
+        const marked = [{ prompt: call.ask, answer: call.options[answer], correctAnswer: call.options[truth], correct: called, concept: call.concept, explain: callExplain(call, before, after, without, !!change) }];
         g.predictionLog.push({ t: sim.state.t, policy: [card.title], marked });
         app.progress.predictions.right += called ? 1 : 0; app.progress.predictions.total += 1; app.saveProgress();
         app.recordConcept(call.concept, called);
@@ -242,6 +243,10 @@ export function mainStreetScreen(root, params = {}) {
       g.turns.push({ t: sim.state.t, card: card.id, pts: sc.total });
       frame = townFrame(sim, t0());
       const changes = townChanges(beforeFrame, frame);
+      // on a phone the town is usually scrolled out of sight by now (the cards and the call sit below
+      // it): bring it back into view so the player sees the street react, which is the payoff
+      const stageBox = stageEl.getBoundingClientRect?.();
+      if (stageBox && (stageBox.top < 0 || stageBox.bottom > innerHeight)) (innerWidth < 900 ? hud : stageEl).scrollIntoView?.({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
       await turnCurtain();
       highlight = new Set(changes.map((c) => c.id));
       kick();
@@ -278,7 +283,8 @@ export function mainStreetScreen(root, params = {}) {
       r.answer != null ? h('div', { class: 'ms-verdict ' + (r.called ? 'right' : 'wrong') },
         h('strong', null, r.called ? (g.streak > 1 ? `Called it! Streak ${g.streak}` : 'Called it!') : 'Not this time'),
         h('span', null, ` You said “${r.call.options[r.answer]}”. The answer: “${r.call.options[r.call.truth]}”.`),
-        h('p', { class: 'small' }, callExplain(r.call, r.before, r.after, r.without))) : null,
+        // the jobs line below already explains unemployment against holding steady; do not repeat it
+        r.call.metric === 'unemployment' ? null : h('p', { class: 'small' }, callExplain(r.call, r.before, r.after, r.without, r.outcome.changed))) : null,
       jobsLine,
       h('ul', { class: 'ms-deltas' },
         delta('Unemployment', r.before.unemployment, ind.unemployment, true),
@@ -353,9 +359,13 @@ export function mainStreetScreen(root, params = {}) {
   return () => { alive = false; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', kick); };
 }
 
-function callExplain(call, before, after, without) {
+function callExplain(call, before, after, without, changed = true) {
   const m = call.metric, name = m === 'unemployment' ? 'Unemployment' : 'Inflation';
-  return `${name} went from ${pct(before[m], 2)} to ${pct(after[m], 2)}. Had you held steady it would have been ${pct(without[m], 2)}: the rest is momentum from earlier quarters.`;
+  const moved = `${name} went from ${pct(before[m], 2)} to ${pct(after[m], 2)}.`;
+  // holding steady IS the counterfactual, so do not say "had you held steady" to a player who did
+  return changed
+    ? `${moved} Without your card it would have been ${pct(without[m], 2)}; the rest came from earlier decisions and the economy's own momentum.`
+    : `${moved} You held steady, so this came from earlier decisions and the economy's own momentum.`;
 }
 
 function flame() { return h('span', { class: 'flame', 'aria-hidden': 'true', html: '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1c1 3 4 4.5 4 8.2A4 4 0 0 1 4 9.2C4 7 5.5 6 6 4c.8 1.2 1 2.2 1 3 1-1.5 1.2-3.8 1-6z" fill="currentColor"/></svg>' }); }

@@ -34,7 +34,9 @@ HTML file opened via `file://`: no network requests, no external fonts or CDNs, 
 - `assets/` artwork, fonts and sprites; declared once in `src/assets/manifest.js`, read at runtime via
   `src/assets/registry.js` (`asset(id)`, `loadImage(id)`, `artImg(id)`). The build embeds every
   declared file that exists; `--no-embed` writes `dist/commonwealth-lean.html` that loads `assets/`
-  from disk. `docs/ART_ASSET_MANIFEST.md` specifies the artwork still to come.
+  from disk. `docs/ART_ASSET_MANIFEST.md` specifies the artwork still to come. Art Pack 02 sprite
+  sheets are `kind: 'sprite'` records with a `sheet` layout; `src/assets/sheets.js` maps stages to cells
+  and checks deliveries (`tools/e2e/art-sample.cjs`). Only the houses are wired so far.
 - `src/ui/menu.js` cinematic title screen; `src/ui/command.js` the operations centre (top
   indicators, department rail, stage with the living map and department dossiers, situation room,
   bottom time bar); `src/ui/living/` the Living Australian Economy layer; `src/ui/icons.js` line icons.

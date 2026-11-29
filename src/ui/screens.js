@@ -8,6 +8,9 @@ import { GLOSSARY, LANGUAGES } from '../content/glossary.js';
 import { ENCYCLOPAEDIA } from '../content/encyclopaedia.js';
 import { adasDiagram } from './adas.js';
 import { MISSION_BY_ID, FREE_PLAY, resumeFoundations } from './campaign.js';
+import { CHAINS, chainFor } from '../content/transmission.js';
+import { stagedDiff, labKeys, chainIdsForDiff, changeLabel } from './stories/decision.js';
+import { storyView } from './stories/stories.js';
 
 const back = (params, fallback = 'menu') => h('button', { class: 'btn ghost small', onClick: () => (params?.back ? params.back() : app.go(fallback)) }, '← Back');
 
@@ -123,42 +126,85 @@ export function encyclopaediaScreen(root, params) {
 }
 
 // ------------------------------------------------------------------ guided lessons
+// A step's `stage` action is applied when the step opens; an `advance` action waits for the student
+// to press "Advance" (the step text tells them to), and its question opens once the quarter has run.
+// Where a step asks the student to predict a staged change, the diagram shows the starting point
+// until they answer, then draws the shift. Laboratory changes are named as hypothetical conditions
+// and, where a story exists for them, play the illustrated town story underneath.
 export function lessonScreen(root, params) {
   const lesson = params.lesson;
   const sim = new Simulation({ profile: 'foundations', seed: 11, lags: 'none', ...(lesson.scenario || {}) });
-  let i = 0;
+  let i = 0, story = null, lastPv = null;
   const stepHost = h('div', { class: 'lesson-step' });
   const diag = h('div', { class: 'lesson-diagram' });
   const stats = h('div', { class: 'lesson-stats' });
-  const drawState = (animate) => {
+  const storyHost = h('div', { class: 'lesson-story' });
+  const nav = h('div', { class: 'row end lesson-nav' });
+  const drawState = (animate, { hideShift = false } = {}) => {
     const pend = sim.pending;
-    if (pend) { const pv = sim.preview(); mount(diag, adasDiagram({ before: { c: pv.cBase, sol: pv.sBase }, after: { c: pv.cNew, sol: pv.sNew }, showLRAS: true, animate, title: 'AD–AS: before (1) and after (2)' })); }
-    else { const pv = sim.preview(sim.policy); mount(diag, adasDiagram({ before: { c: pv.cBase, sol: pv.sBase }, after: { c: pv.cBase, sol: pv.sBase }, showLRAS: true, animate: false, title: 'AD–AS: current equilibrium' })); }
+    if (pend && !hideShift) { const pv = sim.preview(); mount(diag, adasDiagram({ before: { c: pv.cBase, sol: pv.sBase }, after: { c: pv.cNew, sol: pv.sNew }, showLRAS: true, animate, title: 'AD–AS: before (1) and after (2)' })); }
+    else if (lastPv && !pend) mount(diag, adasDiagram({ before: { c: lastPv.cBase, sol: lastPv.sBase }, after: { c: lastPv.cNew, sol: lastPv.sNew }, showLRAS: true, animate, title: 'AD–AS: last quarter, before (1) and after (2)' }));
+    else { const pv = sim.preview(sim.policy); mount(diag, adasDiagram({ before: { c: pv.cBase, sol: pv.sBase }, after: { c: pv.cBase, sol: pv.sBase }, showLRAS: true, animate: false, title: pend ? 'AD–AS: where the economy starts' : 'AD–AS: current equilibrium' })); }
     const ind = sim.state.ind;
     mount(stats, h('dl', { class: 'kv' }, [['Date', sim.dateLabel()], ['GDP growth', fmt.pct(ind.gdpGrowth)], ['Inflation', fmt.pct(ind.cpi)], ['Unemployment', fmt.pct(ind.unemployment)], ['Price level', fmt.idx(ind.priceLevel)], ['Cash rate', fmt.pct(ind.cash, 2)]].map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
+  };
+  /** The staged laboratory change, named as a hypothetical condition, and its story when one exists. */
+  const drawStaged = (show) => {
+    story?.destroy(); story = null;
+    const d = sim.pending ? stagedDiff(sim.policy, sim.effectivePolicy) : {};
+    const keys = Object.keys(d);
+    if (!show || !keys.length) { mount(storyHost, null); return null; }
+    const chains = chainIdsForDiff(d, sim.profile, chainFor).map((id) => CHAINS.find((c) => c.id === id)).filter(Boolean);
+    if (chains.length && app.setting('transmission') !== false) {
+      const pv = sim.preview();
+      story = storyView({ chains, sim, pv, mode: 'preview', level: 'plain', settings: app.settings, heading: 'Watch it happen', onShowGraph: () => diag.scrollIntoView({ behavior: 'smooth', block: 'start' }) });
+    }
+    mount(storyHost, story ? story.el : null);
+    return h('p', { class: 'lesson-staged' }, h('span', { class: 'kicker' }, labKeys(d).length === keys.length ? 'Laboratory · hypothetical' : 'Staged for next quarter'), ' ',
+      keys.map((k) => changeLabel(k, d[k], (x) => x * sim.state.Ystar * 4)).join('; '));
   };
   const show = () => {
     const st = lesson.steps[i];
     if (st.action?.type === 'stage') sim.stage(st.action.changes);
-    if (st.action?.type === 'advance') sim.run(st.action.quarters || 1);
-    drawState(true);
+    const isAdvance = st.action?.type === 'advance';
+    let advanced = !isAdvance;
     let answered = !st.question;
-    const qBox = st.question ? h('div', { class: 'lesson-q' }, h('p', null, h('strong', null, st.question.prompt)),
-      h('div', { class: 'opts' }, st.question.options.map((o, k) => h('button', { class: 'btn opt', onClick: (e) => {
-        const ok = k === st.question.answer; answered = true; app.recordConcept(lesson.id, ok);
-        e.target.parentNode.querySelectorAll('button').forEach((b) => (b.disabled = true));
-        e.target.classList.add(ok ? 'right' : 'wrong');
-        qBox.appendChild(h('p', { class: ok ? 'callout' : 'callout warn' }, (ok ? 'Correct. ' : 'Not quite. ') + (st.question.explain || '')));
-        nextBtn.disabled = false;
-      } }, o)))) : null;
-    const nextBtn = h('button', { class: 'btn primary', disabled: !answered, onClick: () => { if (i < lesson.steps.length - 1) { i++; show(); } else finishLesson(); } }, i < lesson.steps.length - 1 ? 'Next ▸' : 'Finish lesson');
-    mount(stepHost, h('p', { class: 'kicker' }, `Step ${i + 1} of ${lesson.steps.length}`), h('div', { class: 'md', html: md(st.text) }), qBox,
-      h('div', { class: 'row end' }, i > 0 ? h('button', { class: 'btn ghost', onClick: () => app.go('lesson', { lesson }) }, 'Restart') : null, nextBtn));
+    const last = i >= lesson.steps.length - 1;
+    const render = (animate) => {
+      // a prediction about a staged change: keep the answer off the diagram until they have answered
+      const predicting = !answered && !isAdvance && !!sim.pending;
+      drawState(animate, { hideShift: predicting });
+      const staged = advanced && !isAdvance ? drawStaged(!predicting) : drawStaged(false);
+      const qBox = st.question && advanced ? h('div', { class: 'lesson-q' }, h('p', null, h('strong', null, st.question.prompt)),
+        h('div', { class: 'opts' }, st.question.options.map((o, k) => h('button', { class: 'btn opt', onClick: (e) => {
+          const ok = k === st.question.answer; answered = true; app.recordConcept(lesson.id, ok);
+          e.target.parentNode.querySelectorAll('button').forEach((b) => (b.disabled = true));
+          e.target.classList.add(ok ? 'right' : 'wrong');
+          const fb = h('p', { class: ok ? 'callout' : 'callout warn' }, (ok ? 'Correct. ' : 'Not quite. ') + (st.question.explain || ''));
+          if (predicting) { render(true); stepHost.querySelector('.lesson-q')?.replaceWith(qDone(k, ok, fb)); } else qBox.appendChild(fb);
+          nextBtn.disabled = false;
+        } }, o)))) : null;
+      const qDone = (k, ok, fb) => h('div', { class: 'lesson-q' }, h('p', null, h('strong', null, st.question.prompt)),
+        h('div', { class: 'opts' }, st.question.options.map((o, j) => h('button', { class: 'btn opt' + (j === k ? (ok ? ' right' : ' wrong') : ''), disabled: true }, o))), fb);
+      const n = st.action?.quarters || 1;
+      const advanceBtn = h('button', { class: 'btn primary', onClick: () => {
+        lastPv = n === 1 && sim.pending ? sim.preview() : null;
+        sim.run(n); advanced = true; render(true);
+      } }, `Advance ${n === 1 ? 'one quarter' : n + ' quarters'} ▸`);
+      const nextBtn = h('button', { class: 'btn primary', disabled: !answered, onClick: () => { if (!last) { i++; show(); } else finishLesson(); } }, last ? 'Finish lesson' : 'Next ▸');
+      mount(nav, i > 0 ? h('button', { class: 'btn ghost', onClick: () => app.go('lesson', { lesson }) }, 'Restart') : null, advanced ? nextBtn : advanceBtn);
+      mount(stepHost, h('p', { class: 'kicker' }, `Step ${i + 1} of ${lesson.steps.length}`), h('div', { class: 'md', html: md(st.text) }), staged, qBox, nav);
+    };
+    if (st.action?.type === 'stage') lastPv = null;   // otherwise keep last quarter's shift on screen
+    render(true);
+    // a new step after a long question: bring the diagram back into view (phones stack it above the text)
+    if (i > 0 && diag.isConnected) { const r = diag.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) diag.scrollIntoView({ block: 'nearest', behavior: 'auto' }); }
   };
-  const finishLesson = () => { app.progress.missions['lesson-' + lesson.id] = { completed: true, at: Date.now() }; app.saveProgress(); app.unlock('lesson-' + lesson.id, `Lesson complete: ${lesson.title}`); app.go('campaign'); };
+  const finishLesson = () => { story?.destroy(); app.progress.missions['lesson-' + lesson.id] = { completed: true, at: Date.now() }; app.saveProgress(); app.unlock('lesson-' + lesson.id, `Lesson complete: ${lesson.title}`); app.go('campaign'); };
   root.appendChild(h('div', { class: 'page lesson' },
     h('header', { class: 'page-head' }, back(null, 'campaign'), h('p', { class: 'kicker' }, `Module ${lesson.module} · Guided lesson`), h('h1', null, lesson.title)),
-    h('div', { class: 'lesson-grid' }, h('section', { class: 'panel' }, stepHost), h('section', { class: 'panel' }, diag, stats))));
+    h('div', { class: 'lesson-grid' }, h('section', { class: 'panel lesson-text' }, stepHost), h('section', { class: 'panel lesson-graph' }, diag, stats)),
+    storyHost));
   show();
 }
 
