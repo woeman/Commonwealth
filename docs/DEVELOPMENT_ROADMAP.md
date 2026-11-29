@@ -14,8 +14,18 @@
   difference.
 - **Vehicle sprites** are rotated rather than drawn per heading; Art Pack 02 asks for heading
   sheets, which needs a renderer change.
-- **Foundations stories** for open-economy, housing and supply shocks are mapped and tested but do
-  not appear because Foundations' diff ignores laboratory conditions.
+- **Foundations stories**: fixed in 0.3.2 (laboratory conditions and profile-gated chains now trigger
+  their stories). Still missing: chains for an export boom, confidence shocks, import prices and
+  labour supply (those laboratory changes show a projection but no story).
+- **Art Pack 02 integration** (0.3.2): only the detached houses are wired (manifest, sheets.js,
+  renderer, calibration harness). Findings from the calibration sample on the living-v1 painting:
+  at registry size a house cluster (34 mpx) is roughly a fifth of the scale of the painted city
+  houses beside it, and on a phone it is about 8 css px wide at the default zoom and 33 px at
+  maximum zoom; the houses anchor (0.9 of box height) leaves only about 2 mpx of footprint in front
+  of the anchor, so pads must be shallow strips; the automatic light-direction check is a screen
+  only (clusters mix shading steps), so light stays a by-eye review item. Expand to other families
+  only after a real houses delivery passes `tools/e2e/art-sample.cjs` and the scale question is
+  settled against the replacement painting.
 - **Districts** redraw every element each frame; caching static layers would cut the suburb's frame
   cost (about 16 ms at 1920×1080 in the dev harness).
 

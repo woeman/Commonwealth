@@ -11,6 +11,7 @@
 //
 //   id          semantic identifier, `<layer>.<family>.<kind>`
 //   art         manifest id of the delivered artwork (null fields mean: procedural placeholder)
+//   pad         manifest id of the ground-pad sheet drawn under the structure (Art Pack 02, 3.7)
 //   size        [w, h] in mpx at scale 1 (the bounding box of the drawn object, including roof/crane)
 //   anchor      [ax, ay] fraction of size: the ground contact point (sorting and placement origin)
 //   scale       default draw scale
@@ -30,7 +31,7 @@ const BUILD_STAGES = ['planned', 'foundations', 'construction', 'complete', 'exp
 
 export const SPRITES = {
   // ------------------------------------------------------------------ persistent buildings
-  'bld.residential.houses': { family: 'residential', art: 'sprite.bld.houses', size: [34, 22], anchor: [0.5, 0.9], scale: 1, orientation: 'front', depth: 0,
+  'bld.residential.houses': { family: 'residential', art: 'sprite.bld.houses', pad: 'sprite.bld.houses.pad', size: [34, 22], anchor: [0.5, 0.9], scale: 1, orientation: 'front', depth: 0,
     shadow: { kind: 'cast', len: 0.45, opacity: 0.28 }, stages: BUILD_STAGES, variants: 3, frames: null,
     variables: ['dwellingStock', 'approvals', 'completions', 'vacancyRate'], placement: { ground: ['grass', 'fringe'], spacing: 20, nearRoad: true }, priority: 'P0',
     desc: 'A cluster of four to six detached houses with terracotta and iron roofs, gardens and a street.' },

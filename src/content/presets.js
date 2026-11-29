@@ -106,7 +106,7 @@ export const LESSON_PRESETS = [
   {
     id: 'preset-expansionary-monetary',
     title: 'Expansionary monetary policy',
-    description: 'Students act as the RBA Board, lower the cash rate during a recession and trace the transmission mechanism.',
+    description: 'Students act as the RBA\'s Monetary Policy Board, lower the cash rate during a recession and trace the transmission mechanism.',
     learningObjectives: [
       'Identify expansionary monetary policy.',
       'Distinguish the cash rate from mortgage and business lending rates.',
