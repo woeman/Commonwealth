@@ -1,4 +1,4 @@
-// Main Street: Foundations Mission 1a played as a game.
+// Main Street: Foundations missions played as a town game (1a, 2 and 3; see chapters.js).
 //
 // Loop, once per quarter: read the town -> pick ONE policy card -> make a one-tap call on what
 // happens next -> three months pass -> see it in the street and in four residents' lives -> score.
@@ -17,10 +17,8 @@ import { evaluateObjectives } from '../../edu/objectives.js';
 import { adasDiagram } from '../adas.js';
 import { lineChart } from '../chart.js';
 import { W, H, PLACES, drawStreet, portraitSVG } from './town.js';
-import {
-  TOWN, COST_LABEL, offerCards, townFrame, townMood, RESIDENTS, residentState, dispatch,
-  callFor, callAnswer, scoreQuarter, starsFor, townChanges, fmtSigned,
-} from './game.js';
+import { COST_LABEL, townMood, callAnswer, starsFor, townChanges, fmtSigned } from './game.js';
+import { CHAPTERS, chapterFor, chapterFrame, combineChanges } from './chapters.js';
 
 const SAVE_KEY = 'cw.mainstreet.save';
 const BEST_KEY = 'cw.mainstreet.best';
@@ -31,6 +29,8 @@ export function register(a) { a.register('mainstreet', mainStreetScreen); }
 
 export function mainStreetScreen(root, params = {}) {
   const mission = params.mission || MISSIONS.find((m) => m.id === 'm1a');
+  const ch = chapterFor(mission.id) || CHAPTERS.m1a;
+  const TOWN = ch.town;
   const duration = mission.duration || 8;
   const saved = store.get(SAVE_KEY, null);
   const canResume = !params.fresh && saved?.missionId === mission.id && saved.g && saved.save;
@@ -41,7 +41,7 @@ export function mainStreetScreen(root, params = {}) {
   const t0 = () => sim.history.find((r) => r.t === 0);
 
   // ------------------------------------------------------------ layout
-  const canvas = h('canvas', { class: 'ms-canvas', role: 'img', 'aria-label': 'Wattle Bend main street' });
+  const canvas = h('canvas', { class: 'ms-canvas', role: 'img', 'aria-label': `${ch.town.name} main street` });
   const labels = h('div', { class: 'ms-labels', 'aria-hidden': 'true' });
   const callouts = h('div', { class: 'ms-callouts', 'aria-live': 'polite' });
   const curtain = h('div', { class: 'ms-curtain', hidden: true });
@@ -68,7 +68,8 @@ export function mainStreetScreen(root, params = {}) {
 
   // ------------------------------------------------------------ scene
   const ctx = canvas.getContext('2d');
-  let frame = townFrame(sim, t0());
+  const frameNow = () => chapterFrame(ch, sim, t0());
+  let frame = frameNow();
   let highlight = null, raf = 0, clock = 0, last = 0, alive = true;
   function sizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -92,8 +93,11 @@ export function mainStreetScreen(root, params = {}) {
       h('span', { class: 'ms-tag edge-l', style: pos(PLACES.mill) }, 'Timber mill'),
       h('span', { class: 'ms-tag edge-r', style: pos(PLACES.site) }, 'Building site'),
       h('span', { class: 'ms-tag', style: pos(PLACES.jobs) }, 'Job centre'),
-      h('span', { class: 'ms-tag price', style: pos(PLACES.cafe) }, 'Café · flat white ', h('strong', null, `$${frame.coffee.toFixed(2)}`)));
-    sceneCaption.textContent = `${frame.queue} in the job queue (one figure per 0.5% unemployment) · ${frame.shopsOpen} of 6 shops open · mill at ${Math.round(frame.mill * 100)}% capacity. ${TOWN.note}`;
+      h('span', { class: 'ms-tag price', style: pos(PLACES.cafe) }, 'Café · flat white ', h('strong', null, `$${frame.coffee.toFixed(2)}`)),
+      mission.id === 'm2' ? h('span', { class: 'ms-tag price', style: pos(PLACES.extra) }, 'Home loans ', h('strong', null, pct(sim.state.ind.mortgageRate, 2))) : null,
+      frame.powerBill != null ? h('span', { class: 'ms-tag price', style: pos(PLACES.extra) }, 'Power bill ', h('strong', null, `$${Math.round(frame.powerBill)}`), '/qtr') : null);
+    const extra = frame.powerBill != null ? ' Power bill: an illustrative household bill of $450 a quarter, scaled by the national energy price index.' : frame.helpWanted ? ` ${frame.helpWanted} help-wanted sign${frame.helpWanted > 1 ? 's' : ''} (more as unemployment falls below 5%).` : '';
+    sceneCaption.textContent = `${frame.queue} in the job queue (one figure per 0.5% unemployment) · ${frame.shopsOpen} of 6 shops open · mill at ${Math.round(frame.mill * 100)}% capacity.${extra} ${TOWN.note}`;
   }
 
   // ------------------------------------------------------------ HUD + residents
@@ -117,8 +121,8 @@ export function mainStreetScreen(root, params = {}) {
   }
   let prevInd = null;
   function renderPeople(changedOnly) {
-    mount(people, RESIDENTS.map((r) => {
-      const st = residentState(r.id, sim, prevInd);
+    mount(people, ch.residents.map((r) => {
+      const st = ch.residentState(r.id, sim, prevInd);
       const before = prevInd ? residentStateFromInd(r.id) : null;
       const moved = changedOnly && before && before.mood !== st.mood;
       return h('article', { class: `ms-person mood-${st.mood}` + (moved ? ' moved' : '') },
@@ -134,11 +138,12 @@ export function mainStreetScreen(root, params = {}) {
   // the residents' state one quarter ago (for the ▲▼ badges)
   let prevStates = {};
   function residentStateFromInd(id) { return prevStates[id]; }
-  function snapshotStates() { prevStates = Object.fromEntries(RESIDENTS.map((r) => [r.id, residentState(r.id, sim, prevInd)])); }
+  function snapshotStates() { prevStates = Object.fromEntries(ch.residents.map((r) => [r.id, ch.residentState(r.id, sim, prevInd)])); }
 
   // ------------------------------------------------------------ phases
   function render() {
     renderHud(); renderLabels();
+    panel.classList.toggle('two-hands', g.phase === 'choose' && ch.hands.length > 1);
     if (g.phase === 'intro') return intro();
     if (g.phase === 'choose') return choose();
     if (g.phase === 'finale') return finale();
@@ -146,11 +151,11 @@ export function mainStreetScreen(root, params = {}) {
 
   function intro() {
     const obj = mission.objectives || [];
+    const io = ch.intro(duration);
     mount(panel,
       h('p', { class: 'kicker' }, 'Your mission'),
-      h('h2', null, 'Get Wattle Bend back to work'),
-      h('p', null, `You are the Treasurer. The country is in recession and ${TOWN.name}, a small timber town, is feeling it. You have ${duration} quarters (two years). Each quarter you play one card: spend, cut tax, hold or pull back.`),
-      h('p', null, 'Watch the street. The job queue, the shop shutters, the mill smoke and the price of a flat white all come from the national economy the simulation is running.'),
+      h('h2', null, io.head),
+      io.paras.map((t) => h('p', null, t)),
       h('ul', { class: 'ms-goals' }, obj.map((o) => h('li', null, o.text))),
       h('p', { class: 'muted small' }, 'Before each quarter you make a quick call on what will happen. Call it right to build a streak and multiply your points. Starting figures are fictional teaching values.'),
       h('div', { class: 'row wrap' },
@@ -162,18 +167,18 @@ export function mainStreetScreen(root, params = {}) {
       sim = Simulation.deserialize(saved.save);
       g = { ...freshGame(), ...saved.g, phase: sim.state.t >= duration ? 'finale' : 'choose' };
       prevInd = sim.history.length > 1 ? sim.history[sim.history.length - 2] : null;
-      frame = townFrame(sim, t0()); snapshotStates(); renderPeople(false); render(); kick();
+      frame = frameNow(); snapshotStates(); renderPeople(false); render(); kick();
     } catch (e) { console.error(e); toast('Could not continue that game.'); store.remove(SAVE_KEY); g = freshGame(); g.phase = 'choose'; render(); }
   }
 
   function choose() {
-    const d = dispatch(sim, t0());
-    const cards = offerCards(sim);
-    let picked = null;
+    const d = ch.dispatch(sim, t0());
+    const hands = ch.hands.map((hd) => ({ ...hd, cards: hd.offer(sim) }));
+    const picked = hands.map(() => null);
     const callBox = h('div', { class: 'ms-call', hidden: true });
-    const cardEls = cards.map((c) => h('button', {
-      class: `ms-card tone-${c.tone}`, type: 'button', 'aria-pressed': 'false',
-      onClick: () => pick(c),
+    const cardEl = (c, hi) => h('button', {
+      class: `ms-card tone-${c.tone}`, type: 'button', 'aria-pressed': 'false', 'data-card': c.id,
+      onClick: () => pick(hi, c),
     },
     h('span', { class: 'ms-card-icon', html: cardIcon(c.icon) }),
     h('span', { class: 'ms-card-body' },
@@ -181,27 +186,39 @@ export function mainStreetScreen(root, params = {}) {
       h('strong', null, c.title),
       h('span', { class: 'blurb' }, c.blurb),
       h('span', { class: 'size' }, c.size(sim)),
-      h('span', { class: `cost cost-${c.cost}` }, COST_LABEL[c.cost]))));
+      h('span', { class: `cost cost-${c.cost}` }, COST_LABEL[c.cost])));
+    const handEls = hands.map((hd, hi) => hd.cards.map((c) => cardEl(c, hi)));
     mount(panel,
       h('p', { class: 'kicker' }, `Quarter ${sim.state.t + 1} of ${duration} · ${TOWN.name} Gazette`),
       h('h2', null, d.head),
       h('p', { class: 'dispatch' }, d.body),
-      h('h3', { class: 'ms-h3' }, 'Play one card'),
-      h('div', { class: 'ms-cards' }, cardEls),
+      hands.map((hd, hi) => [
+        h('h3', { class: 'ms-h3' + (hands.length > 1 ? ` hand hand-${hd.id}` : '') }, hd.title),
+        h('div', { class: 'ms-cards', 'data-hand': hd.id }, handEls[hi])]),
       callBox);
-    function pick(c) {
-      picked = c;
-      cardEls.forEach((el, i) => { el.classList.toggle('picked', cards[i] === c); el.setAttribute('aria-pressed', String(cards[i] === c)); });
+    function pick(hi, c) {
+      picked[hi] = c;
+      handEls[hi].forEach((el, i) => { const on = hands[hi].cards[i] === c; el.classList.toggle('picked', on); el.setAttribute('aria-pressed', String(on)); });
       sound('click');
-      const call = callFor(sim.state.t);
+      if (picked.some((p) => !p)) {
+        // two-handed quarter: move on to the next hand still to play
+        const next = picked.findIndex((p) => !p);
+        callBox.hidden = true;
+        handEls[next][0]?.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+        handEls[next][0]?.focus({ preventScroll: true });
+        return;
+      }
+      const play2 = (call, k) => play(picked.slice(), call, k);
+      const label = picked.map((p) => p.title).join(' + ');
+      const call = ch.callFor(sim.state.t);
       const predictions = app.setting('predictions') !== false && mission.predictions !== false;
       mount(callBox,
         predictions ? [
           h('p', { class: 'kicker' }, 'Call it'),
           h('h3', null, call.ask),
-          h('div', { class: 'ms-call-opts' }, call.options.map((o, k) => h('button', { class: 'btn opt', onClick: () => play(picked, call, k) }, o))),
-          h('button', { class: 'btn ghost small', onClick: () => play(picked, call, null) }, 'Skip the call'),
-        ] : h('button', { class: 'btn primary', onClick: () => play(picked, call, null) }, `Play “${c.title}”`));
+          h('div', { class: 'ms-call-opts' }, call.options.map((o, k) => h('button', { class: 'btn opt', onClick: () => play2(call, k) }, o))),
+          h('button', { class: 'btn ghost small', onClick: () => play2(call, null) }, 'Skip the call'),
+        ] : h('button', { class: 'btn primary', onClick: () => play2(call, null) }, `Play “${label}”`));
       callBox.hidden = false;
       callBox.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
       callBox.querySelector('button')?.focus({ preventScroll: true });
@@ -210,7 +227,8 @@ export function mainStreetScreen(root, params = {}) {
 
   // ------------------------------------------------------------ one quarter
   let busy = false;
-  async function play(card, call, answer) {
+  async function play(cards, call, answer) {
+    const card = { id: cards.map((c) => c.id).join('+'), title: cards.filter((c) => c.lever !== 'none').map((c) => c.title).join(' + ') || cards[0].title };
     if (busy) return; busy = true;
     try {
       const before = { ...sim.state.ind };
@@ -218,7 +236,7 @@ export function mainStreetScreen(root, params = {}) {
       // counterfactual: the same quarter with no new decision (shares the exogenous path)
       const alt = sim.clone(); alt.step();
       const without = alt.state.ind;
-      const change = card.apply(sim.policy);
+      const change = combineChanges(cards, sim.policy);
       if (change) sim.stage(change, `Main Street: ${card.title}`);
       const pv = sim.preview();
       const outcome = { before: { c: pv.cBase, sol: pv.sBase }, after: { c: pv.cNew, sol: pv.sNew }, changed: !!change, card: card.title };
@@ -238,10 +256,10 @@ export function mainStreetScreen(root, params = {}) {
         app.recordConcept(call.concept, called);
         call.truth = truth;
       }
-      const sc = scoreQuarter({ before, after, without, called, streak: g.streak });
+      const sc = ch.score({ before, after, without, called, streak: g.streak });
       g.score = Math.max(0, g.score + sc.total);
       g.turns.push({ t: sim.state.t, card: card.id, pts: sc.total });
-      frame = townFrame(sim, t0());
+      frame = frameNow();
       const changes = townChanges(beforeFrame, frame);
       // on a phone the town is usually scrolled out of sight by now (the cards and the call sit below
       // it): bring it back into view so the player sees the street react, which is the payoff
@@ -253,7 +271,7 @@ export function mainStreetScreen(root, params = {}) {
       renderHud(true); renderLabels(); renderPeople(true);
       floatCallouts(changes);
       store.set(SAVE_KEY, { missionId: mission.id, save: sim.serialize(), g: { ...g, phase: undefined } });
-      reveal({ card, call, answer, called, before, after, without, sc, changes, outcome });
+      reveal({ card, call, answer, called, before, after, without, sc, changes, outcome, changed: !!change });
     } finally { busy = false; }
   }
 
@@ -271,13 +289,19 @@ export function mainStreetScreen(root, params = {}) {
   }
 
   function reveal(r) {
+    panel.classList.remove('two-hands');
     const done = sim.state.t >= duration;
     const ind = r.after;
-    const jobsLine = r.outcome.changed
-      ? h('p', { class: 'ms-impact ' + (r.sc.jobsVsHold >= 0 ? 'good' : 'bad') },
-        h('strong', null, `${fmtSigned(r.sc.jobsVsHold)} jobs`), ' compared with holding steady this quarter. ',
-        `Without your card, unemployment would be ${pct(r.without.unemployment, 2)} instead of ${pct(ind.unemployment, 2)}.`)
-      : h('p', { class: 'ms-impact' }, `You held steady. Earlier decisions and the economy's own momentum moved unemployment from ${pct(r.before.unemployment, 2)} to ${pct(ind.unemployment, 2)}.`);
+    const imp = ch.impact(r);
+    const jobsLine = !imp
+      ? h('p', { class: 'ms-impact' }, `You held steady. Earlier decisions and the economy's own momentum moved ${mission.id === 'm1a' ? `unemployment from ${pct(r.before.unemployment, 2)} to ${pct(ind.unemployment, 2)}` : `inflation from ${pct(r.before.cpi, 2)} to ${pct(ind.cpi, 2)} and unemployment from ${pct(r.before.unemployment, 2)} to ${pct(ind.unemployment, 2)}`}.`)
+      : imp.kind === 'jobs'
+        ? h('p', { class: 'ms-impact ' + (imp.jobs >= 0 ? 'good' : 'bad') },
+          h('strong', null, `${fmtSigned(imp.jobs)} jobs`), ' compared with holding steady this quarter. ',
+          `Without your card, unemployment would be ${pct(r.without.unemployment, 2)} instead of ${pct(ind.unemployment, 2)}.`)
+        : h('p', { class: 'ms-impact vs' }, 'Compared with holding steady this quarter: ',
+          imp.parts.map((x, i) => [i ? ' and ' : '', h('strong', { class: x.good == null ? '' : x.good ? 'good' : 'bad' }, `${x.name} ${pct(x.now, 2)}`), ` (${pct(x.alt, 2)} if you had held)`]),
+          '. ', h('span', { class: 'muted' }, 'Policy works with a lag: most of the effect of this quarter\'s decision arrives later.'));
     mount(panel,
       h('p', { class: 'kicker' }, `${sim.dateLabel()} · you played “${r.card.title}”`),
       r.answer != null ? h('div', { class: 'ms-verdict ' + (r.called ? 'right' : 'wrong') },
@@ -310,14 +334,14 @@ export function mainStreetScreen(root, params = {}) {
     const st = starsFor(res);
     const bonus = st.met * 150;
     if (!g.finalised) { g.score += bonus; g.finalised = true; }
-    const best = Math.max(store.get(BEST_KEY, 0) || 0, g.score);
-    store.set(BEST_KEY, best);
+    const best = Math.max(store.get(ch.bestKey || BEST_KEY, 0) || 0, g.score);
+    store.set(ch.bestKey || BEST_KEY, best);
     store.remove(SAVE_KEY);
-    if (st.stars === 3) app.unlock('main-street-hero', 'Main Street hero');
+    if (st.stars === 3) app.unlock(...ch.hero);
     renderHud(true);
     mount(panel,
-      h('p', { class: 'kicker' }, 'Two years on'),
-      h('h2', null, st.stars === 3 ? `${TOWN.name} is back on its feet` : st.stars === 2 ? 'Nearly there' : 'The town is still waiting'),
+      h('p', { class: 'kicker' }, ch.years),
+      h('h2', null, ch.finaleHead(st.stars)),
       h('div', { class: 'ms-stars', 'aria-label': `${st.stars} of 3 stars` }, [0, 1, 2].map((i) => h('span', { class: i < st.stars ? 'on' : '' }, '★'))),
       h('ul', { class: 'ms-goals result' }, res.map((i) => h('li', { class: i.met ? 'met' : 'missed' }, i.met ? '✓ ' : '✗ ', i.text))),
       h('div', { class: 'ms-points' },
@@ -344,7 +368,7 @@ export function mainStreetScreen(root, params = {}) {
     body.appendChild(h('p', { class: 'muted small' }, 'Drawn from the simulation itself: the curves are the model\'s aggregate demand and supply for next quarter, and the dots are its solved equilibria. LRAS is potential output.'));
     const hist = sim.history.filter((r) => r.t >= 0);
     if (hist.length > 1) {
-      body.appendChild(h('h3', null, 'Your two years so far'));
+      body.appendChild(h('h3', null, 'Your mission so far'));
       body.appendChild(lineChart({ history: hist, series: [{ key: 'unemployment', label: 'Unemployment %' }, { key: 'cpi', label: 'Inflation %' }, { key: 'gdpGrowth', label: 'GDP growth %' }], bands: [{ from: 2, to: 3, label: 'RBA target' }], height: 220, dateLabel: (t) => sim.dateLabel(t) }));
     }
     modal(body, { title: 'The economics behind the street', wide: true });
@@ -375,6 +399,9 @@ const ICON_PATHS = {
   school: 'M3 10l9-5 9 5-9 5zM7 12v4c2.5 2 7.5 2 10 0v-4M21 10v5',
   wallet: 'M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4zM4 7l11-3v3M16 13h2',
   pause: 'M9 6v12M15 6v12',
+  up: 'M12 19V5M6 11l6-6 6 6M4 21h16',
+  down: 'M12 5v14M6 13l6 6 6-6M4 3h16',
+  gear: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
   scissors: 'M6 7a2.5 2.5 0 1 0 0 .1M6 17a2.5 2.5 0 1 0 0 .1M8 8l11 9M8 16l11-9',
 };
 function cardIcon(id) { return `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON_PATHS[id] || ICON_PATHS.pause}"/></svg>`; }

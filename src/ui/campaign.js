@@ -4,9 +4,10 @@ import { app, toast } from './app.js';
 import { MISSIONS, CAMPAIGN } from '../content/missions.js';
 import { LESSONS } from '../content/lessons.js';
 import { Simulation } from '../engine/sim.js';
+import { CHAPTERS, PLAYABLE_IDS } from './mainstreet/chapters.js';
 
 /** Missions that open in the Main Street game view (the classic dashboard stays one tap away). */
-export const PLAYABLE = new Set(['m1a']);
+export const PLAYABLE = new Set(PLAYABLE_IDS);
 
 export const MISSION_BY_ID = () => Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 
@@ -32,9 +33,15 @@ export function campaignScreen(root) {
     ),
     auto?.kind === 'foundations' ? h('div', { class: 'callout' }, 'You have an unfinished activity. ', h('button', { class: 'btn small primary', onClick: () => resume(auto) }, 'Resume')) : null,
     h('div', { class: 'ms-promo' },
-      h('div', null, h('p', { class: 'kicker' }, 'New · Play it as a game'), h('h2', null, 'Main Street: Escape the Recession'),
-        h('p', null, 'Run the recovery of one small country town. Play one card a quarter, call what happens next, and watch the job queue, the shops and four residents respond.')),
-      h('button', { class: 'btn primary', onClick: () => app.go('mainstreet', { mission: byId.m1a }) }, 'Play Main Street')),
+      h('div', { class: 'ms-promo-head' }, h('p', { class: 'kicker' }, 'New · Play it as a game'), h('h2', null, 'Main Street'),
+        h('p', null, 'Run one small country town through a recession, a boom and an energy shock. Play your cards each quarter, call what happens next, and watch the street and four residents respond.')),
+      h('div', { class: 'ms-promo-list' }, PLAYABLE_IDS.map((id) => byId[id]).filter(Boolean).map((m) => {
+        const st = done[m.id];
+        return h('button', { class: 'ms-promo-item' + (st?.completed ? ' done' : ''), 'data-mission': m.id, onClick: () => app.go('mainstreet', { mission: m }) },
+          h('span', { class: 'kicker' }, `Mission ${m.number}`), h('strong', null, CHAPTERS[m.id].promo.title),
+          h('span', { class: 'small' }, CHAPTERS[m.id].promo.blurb),
+          st?.completed ? h('span', { class: 'badge' }, st.allMet ? '★ objectives met' : '✓ completed') : h('span', { class: 'go' }, 'Play →'));
+      }))),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn gold', onClick: () => app.go('foundations', { mission: FREE_PLAY }) }, 'Free play sandbox'),
       h('button', { class: 'btn ghost', onClick: () => app.go('practice') }, 'Practice room'),
