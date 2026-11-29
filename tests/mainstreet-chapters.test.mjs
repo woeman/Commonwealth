@@ -115,4 +115,7 @@ test('chapter scoring rewards the mission\'s goal', () => {
   assert.equal(bust.total, 10 - 40 - 40);
   const s3 = CHAPTERS.m3.score({ before: { cpi: 7, unemployment: 6.5 }, after: { cpi: 7.5, unemployment: 7.1 }, called: null, streak: 0 });
   assert.equal(s3.total, -50 - 60 - 40 - 40);
+  // a sound decision during a shock still earns credit against holding steady
+  const shock = CHAPTERS.m3.score({ before: { cpi: 6.4, unemployment: 6.1 }, after: { cpi: 6.84, unemployment: 6.21 }, without: { cpi: 7.13, unemployment: 6.38 }, called: null, streak: 0 });
+  assert.equal(shock.lines.find((l) => l.id === 'decision').pts, 50);
 });

@@ -120,12 +120,13 @@ const M2_CALLS = [
   { id: 'queue', metric: 'unemployment', concept: 'phillips-curve', ask: 'Next quarter, will unemployment be…', options: ['Lower', 'About the same', 'Higher'], eps: 0.05 },
 ];
 
-function m2Score({ before, after, called, streak }) {
+function m2Score({ before, after, without, called, streak }) {
   const lines = [];
   const di = before.cpi - after.cpi;
   lines.push({ id: 'prices', label: di >= 0 ? 'Inflation cooled' : 'Inflation rose', pts: Math.round(di * 10) * 10 });
   if (after.unemployment > 6) lines.push({ id: 'jobs', label: 'Unemployment above 6%', pts: -40 });
   if (after.gdpGrowth < -0.5) lines.push({ id: 'bust', label: 'Severe downturn', pts: -40 });
+  vsHoldLine(lines, after, without, 'm2');
   if (called != null) lines.push(callLine(called, streak));
   return { lines, total: sum(lines) };
 }
@@ -173,8 +174,8 @@ function m3Resident(id, sim) {
   switch (id) {
     case 'ruth': {
       const e = ind.energyPrice, de = ppChange(sim, 'energyPrice');
-      if (de > 1) return { mood: -1, status: 'Power bill soaring', says: 'Our electricity bill is up again. Every log we cut costs more to mill.' };
-      if (e > 125) return { mood: ind.outputGap > -2.5 ? 0 : -1, status: 'Costs still high', says: ind.outputGap > -2.5 ? 'Power is dear, but orders are holding up. We are keeping both shifts.' : 'Power is dear and orders are down. We have cut a shift.' };
+      if (de > 1 || (e > 110 && sim.state.t === 0)) return { mood: -1, status: 'Power bill soaring', says: 'Our electricity bill is up again. Every log we cut costs more to mill.' };
+      if (e > 110) return { mood: ind.outputGap > -2.5 ? 0 : -1, status: 'Costs still high', says: ind.outputGap > -2.5 ? 'Power is dear, but orders are holding up. We are keeping both shifts.' : 'Power is dear and orders are down. We have cut a shift.' };
       return { mood: 1, status: 'Costs coming down', says: 'Energy prices are finally easing. We can price our timber properly again.' };
     }
     case 'mia': {
@@ -216,18 +217,31 @@ const M3_CALLS = [
   { id: 'queue', metric: 'unemployment', concept: 'stagflation', ask: 'Next quarter, will unemployment be…', options: ['Lower', 'About the same', 'Higher'], eps: 0.05 },
 ];
 
-function m3Score({ before, after, called, streak }) {
+function m3Score({ before, after, without, called, streak }) {
   const lines = [];
   const di = before.cpi - after.cpi, du = before.unemployment - after.unemployment;
   lines.push({ id: 'prices', label: di >= 0 ? 'Inflation eased' : 'Inflation rose', pts: Math.round(di * 10) * 10 });
   lines.push({ id: 'jobs', label: du >= 0 ? 'Jobs recovered' : 'Jobs lost', pts: Math.round(du * 10) * 10 });
   if (after.cpi > 7.4) lines.push({ id: 'spiral', label: 'Inflation above 7.4%', pts: -40 });
   if (after.unemployment > 7) lines.push({ id: 'queue', label: 'Unemployment above 7%', pts: -40 });
+  vsHoldLine(lines, after, without, 'm3');
   if (called != null) lines.push(callLine(called, streak));
   return { lines, total: sum(lines) };
 }
 
 // ================================================================== helpers
+/**
+ * Credit for the decision itself, against the counterfactual of holding steady this quarter (same
+ * shocks): +10 for every 0.1 pt that inflation (and in Mission 3 also unemployment) is lower than it
+ * would have been. Keeps a sound decision from scoring badly when a shock is pushing prices up anyway.
+ */
+function vsHoldLine(lines, after, without, id) {
+  if (!without) return;
+  let d = without.cpi - after.cpi;
+  if (id === 'm3') d += without.unemployment - after.unemployment;
+  const pts = Math.round(d * 10) * 10;
+  if (pts) lines.push({ id: 'decision', label: pts > 0 ? 'Better than holding steady' : 'Worse than holding steady', pts });
+}
 function callLine(called, streak) {
   return { id: 'call', label: called ? `Called it${streak > 1 ? ` (streak ×${Math.min(streak, 3)})` : ''}` : 'Missed the call', pts: called ? m1.SCORE.call * Math.min(Math.max(streak, 1), 3) : 0 };
 }

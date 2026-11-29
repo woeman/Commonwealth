@@ -94,7 +94,7 @@ export function mainStreetScreen(root, params = {}) {
       h('span', { class: 'ms-tag', style: pos(PLACES.jobs) }, 'Job centre'),
       h('span', { class: 'ms-tag price', style: pos(PLACES.cafe) }, 'Café · flat white ', h('strong', null, `$${frame.coffee.toFixed(2)}`)),
       mission.id === 'm2' ? h('span', { class: 'ms-tag price', style: pos(PLACES.extra) }, 'Home loans ', h('strong', null, pct(sim.state.ind.mortgageRate, 2))) : null,
-      frame.powerBill != null ? h('span', { class: 'ms-tag price', style: pos(PLACES.extra) }, 'Power bill ', h('strong', null, `$${Math.round(frame.powerBill)}`), ' a quarter') : null);
+      frame.powerBill != null ? h('span', { class: 'ms-tag price', style: pos(PLACES.extra) }, 'Power bill ', h('strong', null, `$${Math.round(frame.powerBill)}`), '/qtr') : null);
     const extra = frame.powerBill != null ? ' Power bill: an illustrative household bill of $450 a quarter, scaled by the national energy price index.' : frame.helpWanted ? ` ${frame.helpWanted} help-wanted sign${frame.helpWanted > 1 ? 's' : ''} (more as unemployment falls below 5%).` : '';
     sceneCaption.textContent = `${frame.queue} in the job queue (one figure per 0.5% unemployment) · ${frame.shopsOpen} of 6 shops open · mill at ${Math.round(frame.mill * 100)}% capacity.${extra} ${TOWN.note}`;
   }

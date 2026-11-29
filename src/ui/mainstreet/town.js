@@ -14,7 +14,7 @@ const C = {
 /** HTML label anchors, in canvas units. */
 export const PLACES = {
   mill: { x: 205, y: 150 }, site: { x: 760, y: 120 }, cafe: { x: 330, y: 268 }, jobs: { x: 640, y: 268 }, street: { x: 480, y: 470 },
-  extra: { x: 770, y: 196 },
+  extra: { x: 690, y: 196 },
 };
 
 const STREET_Y = 404;            // shopfront base line (footpath edge)
