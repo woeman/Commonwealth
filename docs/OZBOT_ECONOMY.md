@@ -178,13 +178,42 @@ Found by play testing and fixed in the same pass (these apply to old games too, 
 
 What it does not fix:
 
-- **Policy is still too strong.** A cash rate one point higher for two years lowers GDP by about 1.7% and
-  lifts unemployment by 0.9 points; the RBA's MARTIN model says 0.5 to 0.8% and 0.3 to 0.4 points. The
-  textbook core of the engine gives about 0.9%. The household cash-flow, housing and floating-dollar
-  modules each add their own channel on top, and those can only be scaled inside `src/engine/ext/`.
+- **Policy was still too strong** (GDP -1.7% for a one-point rise). Balance pass 3, below, fixes this.
 - **Extreme settings run away** (30% inflation, 17% unemployment). A human in either seat is not corrected.
 - **Trend growth is 2%** against Australia's 3.2% for 1993 to 2019, so recessions stay more common.
 - **The current account** drifts back into surplus over several decades.
+
+## Balance pass 3 (December 2026, OzBot only): the strength of a rate rise
+
+After pass 2 a cash rate one point higher for two years still lowered GDP by 1.7% and lifted unemployment
+by 0.9 points. The RBA's MARTIN model says 0.5 to 0.8% and 0.3 to 0.4 points. The textbook core of the
+engine gives about 0.9%; the rest came from three channels inside the engine that no parameter reaches.
+Pass 3 adds an opt-in scaling for each. They are read from `profile.rateChannels`, and only when
+`profile.subgameFeedback` is on, so standalone Commonwealth (which sets neither) computes exactly what it
+did: the v0.2 fingerprints in `tests/regression.test.mjs` still reproduce, and `tests/ozbot.test.mjs`
+checks that the switches are ignored without the opt-in and that a share of 1 changes nothing.
+
+| Switch (`RATE_CHANNELS`) | Share kept | Where | What it scales |
+|---|---|---|---|
+| `cashFlow` | 0.25 | `engine/sim.js` `mpcEffective` | Higher mortgage payments cutting household spending in the same quarter |
+| `building` | 0.25 | `engine/housing.js` | How fast builders cut starts when the dwelling stock runs ahead of demand |
+| `prices` | 0.4 | `engine/housing.js` | The pull of mortgage rates on the fundamental home price |
+
+`BALANCE_PARAMS_3` also lowers `thetaC` to 0.35 and `thetaI` to 1.2. New games are `opts.balance = 3`; a
+balance 2 save keeps its settings and plays on unchanged.
+
+Measured with `npm run balance -- --impulse` in ozbot (cash rate one point higher for two years, quiet world):
+
+| After | GDP | Unemployment | Inflation | Home prices |
+|---|---|---|---|---|
+| 12 months | -0.7% (was -1.5) | +0.4 (was +0.7) | -0.4 (was -0.6) | -2% (was -4) |
+| 18 months | -0.8% (was -1.7) | +0.45 (was +0.9) | -0.4 (was -0.7) | -3% |
+| 24 months | -0.7% (was -1.5) | +0.4 (was +0.9) | -0.5 (was -0.9) | -5% (was -10) |
+
+GDP now sits at the top of MARTIN's range. Inflation still responds about twice as much as MARTIN says
+(0.2 to 0.3 points); that is the Phillips curve and the dollar, left alone so the Bank can still do its job
+inside a 3.5-year campaign. Over 40 years on autopilot the economy is as calm as after pass 2 (growth sd
+1.18, 0.9 recessions a decade, inflation 0.3 to 4.7%), and `npm run balance -- --check` passes.
 
 ## Not built yet
 

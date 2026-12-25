@@ -271,6 +271,8 @@ export function prepare(sim, prev, pol, env) {
   c.realIncomeGrowthPrev = prev.ind.realYdGrowthQ ?? cal.gTrend;
   c.planningStart = prev.planningStart;
   if (pr.housing) {
+    // opt-in (OzBot): how fast builders close a gap in the dwelling stock; undefined standalone
+    c.rateChannels = pr.subgameFeedback ? pr.rateChannels : undefined;
     c.housing = prepareHousing(prev, c, p, pol, env, cal);
     c.houseTerm = c.housing.houseTerm;
     c.Idw = c.housing.Idw;

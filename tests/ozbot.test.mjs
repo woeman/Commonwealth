@@ -383,7 +383,7 @@ describe('balance pass 2', () => {
   const sdOf = (a) => { const mu = mean(a); return Math.sqrt(mean(a.map((x) => (x - mu) ** 2))); };
   test('new games get the balance settings; balance: 1 is the economy as it was', () => {
     const now = new SharedEconomy({ seed: 3 }), was = new SharedEconomy({ seed: 3, balance: 1 });
-    assert.equal(now.opts.balance, 2); assert.equal(now.sim.p.niip0, -0.75); assert.equal(was.sim.p.niip0, -0.36);
+    assert.equal(now.opts.balance, 3); assert.equal(now.sim.p.niip0, -0.75); assert.equal(was.sim.p.niip0, -0.36);
     assert.equal(now.opts.noise, 0.7); assert.equal(was.opts.noise, 1);
     was.run(24); assert.ok(!(was.sim.scenario.scripted || []).some((e) => e.id === 'oz_cycle'));
   });
@@ -445,5 +445,43 @@ describe('the cattle station and the live export trade', () => {
     let bans = 0, cuts = 0;
     for (let seed = 1; seed <= 5; seed++) { const e = new SharedEconomy({ seed }); e.run(240); bans += e.ms.news.filter((n) => n.headline === 'Canberra suspends live cattle exports').length; cuts += e.ms.news.filter((n) => /import permits/.test(n.headline)).length; }
     assert.ok(bans <= 8 && cuts >= 2 && cuts <= 30, `bans ${bans}, cuts ${cuts} in 100 years`);
+  });
+});
+
+describe('balance pass 3: the strength of a rate rise', () => {
+  const engine = (overrides) => {
+    const s = new Simulation({ id: 'x', profile: 'commonwealth', profileOverrides: { randomEvents: false, noise: 0, ...overrides }, seed: 5, policy: { rbaMode: 'player' } });
+    const out = [];
+    for (let t = 1; t <= 12; t++) { s.stage({ rbaMode: 'player', cashRate: s.cal.neutralCash + (t > 2 ? 1 : 0) }); s.step(); out.push([s.state.Y, s.state.C, s.state.Idw, s.state.ind.dwellingPrices]); }
+    return out;
+  };
+  test('the rate-channel switches do nothing unless the profile opts in to sub-game feedback', () => {
+    for (const p of Object.values(PROFILES)) assert.equal(p.rateChannels, undefined);
+    assert.deepEqual(engine({ rateChannels: { cashFlow: 0, building: 0, prices: 0 } }), engine({}));
+  });
+  test('opted in, a share of 1 is the engine as it was and a smaller share softens the rate rise', () => {
+    const base = engine({ subgameFeedback: true });
+    assert.deepEqual(engine({ subgameFeedback: true, rateChannels: { cashFlow: 1, building: 1, prices: 1 } }), base);
+    const soft = engine({ subgameFeedback: true, rateChannels: { cashFlow: 0.25, building: 0.25, prices: 0.4 } });
+    const [Y, C, Idw, hp] = base.at(-1), [Ys, Cs, Idws, hps] = soft.at(-1);
+    assert.ok(Ys > Y && Cs > C && Idws > Idw && hps > hp, 'output, spending, building and home prices all fall by less');
+  });
+  const rise = (balance) => {
+    const run = (bump) => { const e = new SharedEconomy({ seed: 4, preset: 'steady', balance, noise: 0 }); e.setSeat('rba', 'player'); const c0 = e.ms.cash; e.run(6); e.setCashRate(c0 + bump); e.run(24); return { gdp: e.sim.state.Y, unemployment: e.history.at(-1).unemployment }; };
+    const a = run(1), b = run(0);
+    return { gdp: 100 * (a.gdp / b.gdp - 1), u: a.unemployment - b.unemployment };
+  };
+  test('a cash rate one point higher for two years costs under 1% of GDP and about half a point of unemployment', () => {
+    const now = rise(3), was = rise(2);
+    assert.ok(now.gdp < -0.4 && now.gdp > -1.0, 'GDP ' + now.gdp);
+    assert.ok(now.u > 0.2 && now.u < 0.6, 'unemployment ' + now.u);
+    assert.ok(was.gdp < now.gdp - 0.4, `balance 2 was stronger: ${was.gdp} against ${now.gdp}`);
+  });
+  test('a balance 2 save keeps playing the game it started', () => {
+    const a = new SharedEconomy({ seed: 6, balance: 2 }); a.run(7);
+    const b = SharedEconomy.deserialize(structuredClone(a.serialize())); a.run(9); b.run(9);
+    assert.equal(b.opts.balance, 2); assert.equal(b.sim.profile.rateChannels, undefined); assert.equal(b.sim.p.thetaI, 1.8);
+    assert.deepEqual(b.history.map((r) => r.cpi), a.history.map((r) => r.cpi));
+    const c = new SharedEconomy({ seed: 6 }); assert.equal(c.sim.profile.rateChannels.cashFlow, 0.25); assert.equal(c.sim.p.thetaI, 1.2);
   });
 });

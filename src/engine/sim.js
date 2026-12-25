@@ -120,7 +120,9 @@ export class Simulation {
     const tr = c.trShare - 0.079;
     const rateGap = (c.mortgage - (this.cal.neutralCash + this.p.spreadMortgage)) / 100;
     const debtLoad = prev.housing ? prev.housing.dti / 185 : 1;
-    return this.p.mpc + 1.2 * tr - 0.9 * rateGap * debtLoad + (prev.hhMpcShift || 0);
+    // opt-in (OzBot): scale the mortgage cash-flow channel; 1, the standalone value, when unset
+    const kCash = this.profile.subgameFeedback ? (this.profile.rateChannels?.cashFlow ?? 1) : 1;
+    return this.p.mpc + 1.2 * tr - 0.9 * kCash * rateGap * debtLoad + (prev.hhMpcShift || 0);
   }
   emissions(prev, c, d) {
     const pol = c.pol;
