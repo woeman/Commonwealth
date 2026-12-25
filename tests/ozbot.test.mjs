@@ -8,6 +8,7 @@ import { PROFILES } from '../src/engine/params.js';
 import { autoFiscal } from '../src/engine/autofiscal.js';
 import { advanceQuarter } from '../src/ui/command/autogov.js';
 import { SharedEconomy, calendar, engineStart, basketAverage, SITE_IDS, RHO_PER_MEETING } from '../src/ozbot/index.js';
+import { rbaStatement } from '../src/ozbot/rba.js';
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} vs ${b} (tolerance ${tol})`);
@@ -317,6 +318,44 @@ describe('long-run drift (the OzBot-only fix)', () => {
     const h = e.history.slice(60);
     near(mean(h.map((r) => r.outputGap)), 0, 0.4); near(mean(h.map((r) => r.cpi)), 2.5, 0.2); near(mean(h.map((r) => r.unemployment)), 4.5, 0.4);
     assert.ok(h[h.length - 1].debtGDP < 45);
+  });
+});
+
+describe('playtest fixes', () => {
+  test('old games (balance 1) apply a Budget in full on 1 July', () => {
+    const eco = new SharedEconomy({ seed: 3, seats: { treasurer: 'player' }, balance: 1 });
+    eco.setFiscal({ transfersAdj: 0.03 }, { effective: 'budget' });
+    eco.run(9); assert.equal(eco.sim.policy.transfersAdj, 0.03);
+  });
+
+  test('a big Budget and its reversal are phased, and survive a save', () => {
+    const eco = new SharedEconomy({ seed: 3, seats: { treasurer: 'player' } });
+    eco.setFiscal({ purchasesAdj: 0.04 }); eco.run(6);
+    assert.equal(eco.sim.policy.purchasesAdj, 0.01);
+    const copy = SharedEconomy.deserialize(JSON.parse(JSON.stringify(eco.serialize())));
+    copy.run(3); assert.equal(copy.sim.policy.purchasesAdj, 0.015);
+    copy.setFiscal({ purchasesAdj: 0 }); copy.run(3); assert.equal(copy.sim.policy.purchasesAdj, 0.01);
+  });
+
+  test("the Bank's statement quotes the figures on the dials", () => {
+    const eco = new SharedEconomy({ seed: 11 });
+    let checked = 0;
+    eco.run(36, (snap) => {
+      for (const n of eco.newsSince(eco.ms.m).filter((x) => x.kind === 'rba')) {
+        const m = /[Ii]nflation at (\d+\.\d)%/.exec(n.why);
+        if (m) { assert.equal(m[1], snap.national.cpi.toFixed(1), n.why); checked++; }
+        assert.doesNotMatch(n.headline, /basis points/);
+      }
+    });
+    assert.ok(checked >= 20);
+  });
+
+  test('a rise with spare capacity says "even though", a cut with spare capacity says "and"', () => {
+    const d = { rate: 5.1, lookedThrough: 0 }, view = { cpi: 4.3, unemployment: 4.9, gapEst: -1, fsi: 0 };
+    assert.match(rbaStatement(d, view, 4.85).why, /above the 2 to 3% target, even though there is spare capacity/);
+    assert.match(rbaStatement(d, view, 4.85).headline, /lifts the cash rate by 0\.25 of a percentage point to 5\.10%/);
+    assert.match(rbaStatement({ ...d, rate: 4.6 }, { ...view, cpi: 2.4 }, 4.85).why, /inside the 2 to 3% target and there is spare capacity/);
+    assert.match(rbaStatement(d, view, 4.85, 'Reserve Bank', { cpi: 3.9, unemployment: 5.2 }).why, /Inflation at 3\.9%.*unemployment at 5\.2%/);
   });
 });
 

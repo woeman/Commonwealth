@@ -83,6 +83,11 @@ export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.12, psiT: 0.8, thet
  * income, the Budget, the basket) follows by itself. rho and sd are monthly (log points): a half-life of
  * about four years and a standard deviation of about 13%.
  */
+/**
+ * The most that spending and payments can change in one quarter, as a share of GDP (balance pass 2).
+ * Payments can be switched on quickly; roads, hospitals and staff cannot.
+ */
+export const FISCAL_RAMP = { purchasesAdj: 0.005, transfersAdj: 0.01 };
 export const COMMODITY_CYCLE = { rho: 0.986, sd: 0.022, demandShare: 0.15 };
 
 /** Opening positions. "real2026" uses the present-day figures in reference-data (November 2026). */
@@ -244,7 +249,7 @@ export class SharedEconomy {
   rbaAdvice() {
     const ms = this.ms;
     const d = rbaDecision(this.sim, ms.rba, ms.view, { stance: ms.rbaStance, driftFix: this.opts.driftFix, lookThrough: this._lookThrough(ms.m + 1), cashNow: ms.cash });
-    return { rate: d.rate, change: round(d.change), neutral: round(d.neutral), meetingIn: monthsToNextMeeting(ms.m, this.opts.start), ...rbaStatement(d, ms.view, ms.cash, 'Staff advice: the Reserve Bank') };
+    return { rate: d.rate, change: round(d.change), neutral: round(d.neutral), meetingIn: monthsToNextMeeting(ms.m, this.opts.start), ...rbaStatement(d, ms.view, ms.cash, 'Staff advice: the Reserve Bank', ms.shown) };
   }
 
   /**
@@ -449,7 +454,7 @@ export class SharedEconomy {
 
     // 7. engine: stage what is known, then solve the quarter (provisionally, or for keeps in month 3)
     const avgCash = (ms.cashPath.reduce((a, b) => a + b, 0) + ms.cash * (3 - ms.cashPath.length)) / 3;
-    sim.stage({ ...structuredClone(ms.fiscal), rbaMode: 'player', cashRate: +avgCash.toFixed(6) });
+    sim.stage({ ...this._phasedFiscal(cal), rbaMode: 'player', cashRate: +avgCash.toFixed(6) });
     sim.setFeedback(fb.X || fb.Idw || fb.C || fb.supplyLoss ? fb : null);
     let solved;
     if (cal.k < 2) { solved = sim.clone(); solved.step(); }
@@ -464,6 +469,8 @@ export class SharedEconomy {
     this._regionsInto(s, cal.k);
     ms.spreads = { mortgage: s.mortgage - s.cash, business: s.businessRate - s.cash, deposit: (s.depositRate ?? s.cash - 0.6) - s.cash };
     ms.view = this._viewOf(s, env);
+    // the Bank's statement quotes inflation and unemployment as the dials show them this month
+    if (this._rbaNote) { const n = this._rbaNote; if (n.item) n.item.why = rbaStatement(n.d, n.view, n.before, undefined, ms.shown).why; this._rbaNote = null; }
     // a revision: the picture of this quarter changed materially since last month's solve
     if (cal.k > 0 && before.gdpGrowth !== undefined) {
       const dg = s.ind.gdpGrowth - before.gdpGrowth, dp = s.ind.cpi - before.cpi;
@@ -489,6 +496,25 @@ export class SharedEconomy {
   /** Advance n months. onMonth(snapshot, economy) is called after each. */
   run(n, onMonth) { let snap = null; for (let i = 0; i < n; i++) { snap = this.advanceMonth(); onMonth?.(snap, this); } return snap; }
 
+  /**
+   * What the engine is told the Budget settings are this month (balance pass 2). Spending and payments move
+   * toward the Treasurer's setting by at most FISCAL_RAMP of GDP a quarter (0.5% for spending, 1% for payments), because programmes take time to
+   * roll out and to wind back; tax rates change on the day. A change no bigger than the ramp starts in
+   * full straight away, as before. Without it a 7% of GDP Budget landed in one quarter (growth +10%) and
+   * its reversal took 7% out in one quarter (growth -13%).
+   */
+  _phasedFiscal(cal) {
+    const ms = this.ms, f = structuredClone(ms.fiscal);
+    if ((this.opts.balance ?? 1) < 2) return f;
+    const r = (ms.ramp = ms.ramp || { base: {}, last: {} });
+    for (const k of Object.keys(FISCAL_RAMP)) {
+      if (typeof f[k] !== 'number') continue;
+      if (cal.k === 0 || r.base[k] === undefined) r.base[k] = r.last[k] ?? this.sim.policy[k] ?? 0;
+      f[k] = r.last[k] = +(r.base[k] + clamp(f[k] - r.base[k], -FISCAL_RAMP[k], FISCAL_RAMP[k])).toFixed(6);
+    }
+    return f;
+  }
+
   _rbaMeeting(cal) {
     const ms = this.ms, before = ms.cash;
     const d = rbaDecision(this.sim, ms.rba, ms.view, { stance: ms.rbaStance, driftFix: this.opts.driftFix, lookThrough: this._lookThrough(cal.m), cashNow: before });
@@ -496,6 +522,7 @@ export class SharedEconomy {
     if (ms.seats.rba === 'auto') {
       rate = d.rate;
       why = rbaStatement(d, ms.view, before).why;
+      this._rbaNote = { d, view: ms.view, before };   // reworded below with this month's published figures
     } else {
       if (ms.pendingCash !== null) rate = ms.pendingCash;
       ms.pendingCash = null;
@@ -508,6 +535,7 @@ export class SharedEconomy {
     if (Math.abs(rate - before) > 1e-9) ms.rba.lastChangeM = cal.m;
     ms.rba.decisions = [...ms.rba.decisions.slice(-47), { m: cal.m, date: cal.date, from: before, to: rate, advice: d.rate, by: ms.seats.rba }];
     this._news({ kind: 'rba', source: 'Reserve Bank', headline: st.headline, why, major: Math.abs(rate - before) > 1e-9, from: before, to: rate }, cal.m);
+    if (this._rbaNote) this._rbaNote.item = ms.news[ms.news.length - 1];
   }
 
   _derive() {
@@ -535,7 +563,13 @@ export class SharedEconomy {
       if (ms.seenNews[key]) continue;
       ms.seenNews[key] = 1;
       if (n.kind === 'endogenous' && n.t === 1) continue;   // conditions the game opened with are not news
-      this._news({ kind: n.kind === 'event' ? 'shock' : 'economy', source: n.kind === 'event' ? 'world' : 'economy', id: n.id, headline: n.headline, why: n.teach || n.body || '', major: !!n.major }, cal.m);
+      let headline = n.headline, why = n.teach || n.body || '';
+      // two falling quarters from a peak far above capacity is a boom cooling, not what anyone means by a recession
+      if (n.id === 'recession' && solved.state.gap > 1) {
+        headline = 'Output falls for a second quarter, though the economy is still running hot';
+        why = 'Two falling quarters is the technical test for a recession, but output is still above what the economy can sustain and unemployment is low. This is a boom cooling off.';
+      }
+      this._news({ kind: n.kind === 'event' ? 'shock' : 'economy', source: n.kind === 'event' ? 'world' : 'economy', id: n.id, headline, why, major: !!n.major }, cal.m);
     }
   }
 

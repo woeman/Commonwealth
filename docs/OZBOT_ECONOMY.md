@@ -109,6 +109,15 @@ repair can start at a gap above -1.5%; the AI Bank learns its neutral rate from 
 With the engine's events switched back on as a stress test (60 years, 3 seeds), debt ends at 42 to 72% of
 GDP with the fix against 96 to 141% without, and inflation averages 2.4 to 2.6%.
 
+Found by play testing and fixed in the same pass (these apply to old games too, as they are wording only):
+
+- The Bank's statement quotes inflation and unemployment as the dials show them that month. It used to quote
+  the Board's own end-of-quarter forecast, which could differ by half a point.
+- A rate rise with spare capacity now reads "even though there is spare capacity", and moves are given as
+  "0.25 of a percentage point" rather than basis points.
+- The engine's "Australia enters recession" headline is reworded when output is still more than 1% above
+  capacity, where two falling quarters are a boom cooling off.
+
 What it does not fix: with frequent bad shocks the gap still averages about -0.9%, because no policy
 rule can offset supply shocks that are negative on average. The shock roller (milestone 5) has to be
 balanced so that good and bad events roughly cancel. A human in either seat is not corrected at all:
@@ -132,12 +141,22 @@ engine's own event hook, or code in this folder.
 | Terms of trade into the dollar | `psiT` 0.8 | RBA estimates are 0.6 to 0.9 |
 | Rates into spending | `thetaC` 0.45, `thetaI` 1.8, `houseWealthEl` 0.05 | A rate rise was costing four times what the RBA's model says; this takes it to about three times |
 | Commodity cycle | `COMMODITY_CYCLE` | One slow swing (half-life four years, sd 13%) injected as a custom event each quarter, so the terms of trade and the dollar move like real ones |
+| Phased spending | `FISCAL_RAMP` | Spending moves at most 0.5% of GDP a quarter and payments 1%, so a huge Budget and its reversal no longer land in one quarter. Tax rates still change on the day |
 | Debt brake | `debtBrake()` in `treasurer.js` | Above the repair threshold plus 20 points of GDP the AI Treasurer saves 0.3 to 0.5% of GDP a year unless the economy is deep in a hole, and stops adding emergency packages above 110% |
 
 Result on autopilot with the hub's shocks on (40 years x 16 games): growth varies by 1.24 points (was 1.66;
 Australia 1.07), 1.1 recessions a decade (was 2.0), inflation 2.5% inside -0.1 to 5.9, debt ends between 36
 and 65% of GDP (was 43 to 157). The hub's own shock roller was thinned at the same time (see the ozbot
 README).
+
+Found by play testing and fixed in the same pass (these apply to old games too, as they are wording only):
+
+- The Bank's statement quotes inflation and unemployment as the dials show them that month. It used to quote
+  the Board's own end-of-quarter forecast, which could differ by half a point.
+- A rate rise with spare capacity now reads "even though there is spare capacity", and moves are given as
+  "0.25 of a percentage point" rather than basis points.
+- The engine's "Australia enters recession" headline is reworded when output is still more than 1% above
+  capacity, where two falling quarters are a boom cooling off.
 
 What it does not fix:
 
