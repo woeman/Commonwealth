@@ -45,6 +45,40 @@ const round = (x, d = 2) => (typeof x === 'number' && Number.isFinite(x) ? Math.
  */
 export const OZBOT_PARAMS = { spreadMortgage: 1.9 };
 
+/**
+ * Balance pass 2 (December 2026), measured against the RBA series in the project's reference data with
+ * ozbot/tools/balance.mjs. New games get these on top of OZBOT_PARAMS; a save made before the pass keeps
+ * the settings it was started with (opts.balance is missing there), so it plays on unchanged.
+ *   niip0        The engine prices income paid abroad as an interest rate on net foreign liabilities. At the
+ *                published stock (36% of GDP) that is 1.6% of GDP, but Australia pays about 3.3% (cal: ABS
+ *                balance of payments, net primary income, 2015 to 2025), because foreign-owned equity earns far
+ *                more than Australian assets abroad. The stock is set to reproduce the income flow. Without it
+ *                the current account opens in surplus and climbs past 8% of GDP; Australia's averages -3.4%.
+ *   passThrough  A 10% fall in the dollar lifts the CPI by about 1% over three years (cal: RBA Bulletin),
+ *                not 2%. At 0.2 a commodity crash produced a 3-point inflation spike that 2014-16 did not.
+ *   psiT         The dollar's response to the terms of trade (cal: RBA estimates 0.6 to 0.9).
+ */
+export const BALANCE_VERSION = 2;
+/**
+ * Engine noise for new games. At 1 a quiet economy's quarterly growth has a standard deviation of 0.37
+ * points around a 0.5 point trend, so one quarter in eleven is negative and a "recession" (two in a row)
+ * turns up every 25 years from noise alone. Australia's quarterly growth was negative in 4 of 108 quarters
+ * from 1993 to 2019.
+ */
+export const BALANCE_NOISE = { level: 0.7 };
+export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.12, psiT: 0.8 };
+
+/**
+ * The commodity cycle (balance pass 2). The engine's own commodity price wanders about 7% either side of
+ * normal, and the terms of trade with it, so the dollar barely moved (sd 3 cents; Australia's is 13).
+ * Real commodity prices move in long swings: the RBA index has a standard deviation near a third of its
+ * mean. This adds one slow swing on top of the engine's, as a one-quarter pulse injected each quarter, so
+ * the engine's equations are untouched and everything downstream (terms of trade, the dollar, national
+ * income, the Budget, the basket) follows by itself. rho and sd are monthly (log points): a half-life of
+ * about four years and a standard deviation of about 13%.
+ */
+export const COMMODITY_CYCLE = { rho: 0.986, sd: 0.022, demandShare: 0.15 };
+
 /** Opening positions. "real2026" uses the present-day figures in reference-data (November 2026). */
 export const START_PRESETS = {
   real2026: {
@@ -100,6 +134,7 @@ export class SharedEconomy {
    *   engineEvents: false          true lets the engine roll its own random events (for testing and demos
    *                                until the OzBot shock roller exists). The design default is false.
    *   noise                        engine noise level (default 1)
+   *   balance                      1 = the economy as it was before balance pass 2 (old saves); default 2
    * }
    */
   constructor(opts = {}) {
@@ -109,8 +144,9 @@ export class SharedEconomy {
     if (!validStart(start)) throw new Error('A game must start in January, April, July or October.');
     this.opts = {
       seed: (opts.seed ?? 20270101) >>> 0, preset: opts.preset || 'real2026', start: { year: start.year, month: start.month },
-      init: { ...preset.init, ...(opts.init || {}) }, params: { ...OZBOT_PARAMS, ...preset.params, ...(opts.params || {}) },
-      driftFix: opts.driftFix !== false, engineEvents: !!opts.engineEvents, noise: opts.noise ?? 1,
+      balance: opts.balance ?? BALANCE_VERSION,
+      init: { ...preset.init, ...(opts.init || {}) }, params: { ...OZBOT_PARAMS, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_PARAMS : {}), ...preset.params, ...(opts.params || {}) },
+      driftFix: opts.driftFix !== false, engineEvents: !!opts.engineEvents, noise: opts.noise ?? ((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_NOISE.level : 1),
     };
     this.sim = new Simulation(SharedEconomy.engineScenario(this.opts));
     const st = this.sim.state;
@@ -121,7 +157,7 @@ export class SharedEconomy {
       cash: st.cash, cashPath: [], pendingCash: null,
       fiscal: {}, pendingBudget: null, programs: [],
       rba: initRba(), treasurer: initTreasurer(),
-      weather: initWeather(), basket: initBasket(), liveExport: initLiveExport(),
+      weather: initWeather(), basket: initBasket(), liveExport: initLiveExport(), cycle: { x: 0 },
       shocks: [], reports: {}, lastReports: {}, fbAcc: {}, feedback: null,
       shown: null, shownEnv: null, shownStates: null, shownIndustries: null, spreads: null,
       view: null, awardWageStep: null, derived: null, targetNote: null,
@@ -298,6 +334,19 @@ export class SharedEconomy {
     }
   }
 
+  /** The slow commodity swing (COMMODITY_CYCLE): steps monthly, enters the engine at the start of each quarter. */
+  _stepCycle(m, cal) {
+    if ((this.opts.balance ?? 1) < 2) return;
+    const cy = this.ms.cycle || (this.ms.cycle = { x: 0 }), C = COMMODITY_CYCLE;
+    cy.x = C.rho * cy.x + C.sd * normal(this.opts.seed, 'ozbot:cycle', m);
+    if (cal.k !== 0 || Math.abs(cy.x) < 1e-4) return;
+    const price = Math.exp(cy.x) - 1;
+    this.sim.injectEvent({ t: cal.t, id: 'oz_cycle', mag: 1, dur: 1, custom: { title: 'Commodity cycle', shape: 'pulse', effects: { commodityPrice: +price.toFixed(4), commodityDemand: +(C.demandShare * price).toFixed(4) } } });
+    // only the latest pulse matters: drop the ones for quarters already committed, so saves do not grow
+    const sc = this.sim.scenario; sc.scripted = sc.scripted.filter((e) => e.id !== 'oz_cycle' || e.t >= cal.t);
+    this.sim.exo.cfg.scripted = sc.scripted;
+  }
+
   /** An item-specific commodity shock (foot-and-mouth on beef, a wine tariff). pct is the peak % change. */
   commodityShock(item, pct, months) { addItemShock(this.ms.basket, item, pct, this.ms.m + 1, months); }
 
@@ -349,6 +398,7 @@ export class SharedEconomy {
     // 2. weather
     stepWeather(ms.weather, m, this.opts.seed, cal);
     this._stepLiveExport(m);
+    this._stepCycle(m, cal);
 
     // 3. shocks: retire the ones that have finished recovering
     ms.shocks = ms.shocks.filter((s) => m < s.startM + s.months + 6);
@@ -371,12 +421,12 @@ export class SharedEconomy {
         this._news({ kind: 'treasury', source: 'Canberra', headline: x.text, why: 'Emergency packages are temporary, so they do not add to the deficit for ever.' }, m);
       }
       if (cal.flags.budget) {
-        const b = aiBudget(published, now, cal.year, ms.treasurerStyle, this.opts.driftFix);
+        const b = aiBudget(published, now, cal.year, ms.treasurerStyle, this.opts.driftFix, this.opts.balance ?? 1);
         ms.pendingBudget = deepMerge(ms.pendingBudget || {}, b.changes);
         ms.treasurer.decisions = [...ms.treasurer.decisions.slice(-39), { m, text: b.text }];
         this._news({ kind: 'treasury', source: 'Canberra', headline: b.text, why: 'The Treasurer (autopilot) reads the latest published quarter. Measures start on 1 July.', major: true }, m);
       } else if (cal.k === 0 && m > 0) {
-        const e = aiEmergency(ms.treasurer, published, now, sim.state.t, ms.treasurerStyle, this.opts.driftFix, m);
+        const e = (this.opts.balance ?? 1) >= 2 && published.debtGDP > 110 ? null : aiEmergency(ms.treasurer, published, now, sim.state.t, ms.treasurerStyle, this.opts.driftFix, m);
         if (e) {
           deepMerge(ms.fiscal, e.changes);
           ms.treasurer.decisions = [...ms.treasurer.decisions.slice(-39), { m, text: e.text }];

@@ -89,7 +89,8 @@ describe('the monthly clock', () => {
   });
 
   test('a committed quarter equals the engine run directly with the same quarterly inputs', () => {
-    const eco = new SharedEconomy({ seed: 9, seats: { treasurer: 'player' } });
+    // balance: 1 leaves out the commodity cycle, which is this layer's own input to the engine (tested below)
+    const eco = new SharedEconomy({ seed: 9, seats: { treasurer: 'player' }, balance: 1 });
     eco.run(12);
     const direct = new Simulation(SharedEconomy.engineScenario(eco.opts));
     for (let t = 1; t <= 4; t++) {
@@ -306,7 +307,8 @@ describe('long-run drift (the OzBot-only fix)', () => {
     const on = [1, 3].map((s) => run(s, true)), off = [1, 3].map((s) => run(s, false));
     const debt = (e) => e.history[e.history.length - 1].debtGDP;
     for (const e of on) assert.ok(debt(e) < 75, 'debt with the fix: ' + debt(e));
-    assert.ok(mean(on.map(debt)) < mean(off.map(debt)) - 10, `fix ${on.map(debt)} vs none ${off.map(debt)}`);
+    // the margin was 10 points before balance pass 2, whose debt brake also holds debt down without the fix
+    assert.ok(mean(on.map(debt)) < mean(off.map(debt)) - 5, `fix ${on.map(debt)} vs none ${off.map(debt)}`);
     for (const e of on) near(mean(e.history.slice(60).map((r) => r.cpi)), 2.5, 0.35, 'inflation averages near the target');
   });
   test('in a quiet world the economy sits close to capacity with inflation on target', () => {
@@ -314,6 +316,44 @@ describe('long-run drift (the OzBot-only fix)', () => {
     const h = e.history.slice(60);
     near(mean(h.map((r) => r.outputGap)), 0, 0.4); near(mean(h.map((r) => r.cpi)), 2.5, 0.2); near(mean(h.map((r) => r.unemployment)), 4.5, 0.4);
     assert.ok(h[h.length - 1].debtGDP < 45);
+  });
+});
+
+describe('balance pass 2', () => {
+  const sdOf = (a) => { const mu = mean(a); return Math.sqrt(mean(a.map((x) => (x - mu) ** 2))); };
+  test('new games get the balance settings; balance: 1 is the economy as it was', () => {
+    const now = new SharedEconomy({ seed: 3 }), was = new SharedEconomy({ seed: 3, balance: 1 });
+    assert.equal(now.opts.balance, 2); assert.equal(now.sim.p.niip0, -0.75); assert.equal(was.sim.p.niip0, -0.36);
+    assert.equal(now.opts.noise, 0.7); assert.equal(was.opts.noise, 1);
+    was.run(24); assert.ok(!(was.sim.scenario.scripted || []).some((e) => e.id === 'oz_cycle'));
+  });
+  test('a save from before the pass loads as balance 1 and keeps playing the same game', () => {
+    const a = new SharedEconomy({ seed: 6, balance: 1 }); a.run(7);
+    const save = a.serialize(); delete save.opts.balance; delete save.ms.cycle;
+    const b = SharedEconomy.deserialize(structuredClone(save)); a.run(9); b.run(9);
+    assert.deepEqual(b.history.map((r) => r.cpi), a.history.map((r) => r.cpi));
+  });
+  test('the commodity cycle moves the dollar, survives a save and does not pile up in the script', () => {
+    const a = new SharedEconomy({ seed: 12, preset: 'steady' }), flat = new SharedEconomy({ seed: 12, preset: 'steady', balance: 1 });
+    a.run(100); const b = SharedEconomy.deserialize(structuredClone(a.serialize())); a.run(140); b.run(140); flat.run(240);
+    assert.deepEqual(b.history.map((r) => r.aud), a.history.map((r) => r.aud));
+    assert.ok(a.sim.scenario.scripted.filter((e) => e.id === 'oz_cycle').length <= 2);
+    const sd = sdOf(a.history.map((r) => r.aud)), sd0 = sdOf(flat.history.map((r) => r.aud));
+    assert.ok(sd > 1.2 * sd0 && sd < 0.12, `dollar sd ${sd} against ${sd0} without the cycle`);
+  });
+  test('the current account opens in deficit, as Australia\'s does', () => {
+    const e = new SharedEconomy({ seed: 2 }), seen = []; e.run(48, (snap) => seen.push(snap.external.currentAccountGDP));
+    const ca = mean(seen.slice(6));
+    assert.ok(ca < 0 && ca > -4, 'current account ' + ca);
+  });
+  test('the debt brake: the autopilot Treasurer tightens at high debt even with spare capacity', () => {
+    const e = new SharedEconomy({ seed: 5, init: { debtGDP: 120 } });
+    e.run(36);
+    const budgets = e.ms.treasurer.decisions.map((d) => d.text);
+    assert.ok(budgets.some((t) => /interest bill/.test(t)), budgets.join(' | '));
+    assert.ok((e.ms.fiscal.purchasesAdj || 0) < 0);
+    const old = new SharedEconomy({ seed: 5, init: { debtGDP: 120 }, balance: 1 }); old.run(36);
+    assert.ok(e.history.at(-1).budgetGDP > old.history.at(-1).budgetGDP);
   });
 });
 
