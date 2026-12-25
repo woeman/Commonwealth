@@ -114,10 +114,43 @@ rule can offset supply shocks that are negative on average. The shock roller (mi
 balanced so that good and bad events roughly cancel. A human in either seat is not corrected at all:
 running up debt is their call.
 
+## Balance pass 2 (December 2026, OzBot only)
+
+Measured with `ozbot/tools/balance.mjs` (many 40-year games set beside the RBA's series for 1993 to 2019),
+the economy was too jumpy to teach from: two recessions a decade against Australia's 0.3, inflation between
+-2% and 9%, a current account in surplus and climbing, a dollar that hardly moved, and one game in twelve
+ending in a debt spiral. New games now start with `balance: 2`, which switches on everything below. A save
+made earlier has no `balance` in its options and plays on exactly as it did. Standalone Commonwealth and
+the engine's equations are untouched; every change is a parameter passed in, an input injected through the
+engine's own event hook, or code in this folder.
+
+| What | Setting | Why |
+|---|---|---|
+| Engine noise | `BALANCE_NOISE.level` 0.7 (was 1) | At 1, one quiet quarter in eleven shrank from noise alone |
+| Income paid abroad | `niip0` -0.75 | Reproduces Australia's net income deficit of about 3.3% of GDP, so the current account opens in deficit |
+| Dollar into prices | `passThrough` 0.12 (was 0.2) | A 10% fall in the dollar adds about 1% to the CPI, not 2% |
+| Terms of trade into the dollar | `psiT` 0.8 | RBA estimates are 0.6 to 0.9 |
+| Rates into spending | `thetaC` 0.45, `thetaI` 1.8, `houseWealthEl` 0.05 | A rate rise was costing four times what the RBA's model says; this takes it to about three times |
+| Commodity cycle | `COMMODITY_CYCLE` | One slow swing (half-life four years, sd 13%) injected as a custom event each quarter, so the terms of trade and the dollar move like real ones |
+| Debt brake | `debtBrake()` in `treasurer.js` | Above the repair threshold plus 20 points of GDP the AI Treasurer saves 0.3 to 0.5% of GDP a year unless the economy is deep in a hole, and stops adding emergency packages above 110% |
+
+Result on autopilot with the hub's shocks on (40 years x 16 games): growth varies by 1.24 points (was 1.66;
+Australia 1.07), 1.1 recessions a decade (was 2.0), inflation 2.5% inside -0.1 to 5.9, debt ends between 36
+and 65% of GDP (was 43 to 157). The hub's own shock roller was thinned at the same time (see the ozbot
+README).
+
+What it does not fix:
+
+- **Policy is still too strong.** A cash rate one point higher for two years lowers GDP by about 2% and
+  lifts unemployment by a point; the RBA's MARTIN model says 0.5 to 0.8% and 0.3 to 0.4 points. The
+  textbook core of the engine gives about 0.9%. The household cash-flow, housing and floating-dollar
+  modules each add their own channel on top, and those can only be scaled inside `src/engine/ext/`.
+- **Extreme settings run away** (30% inflation, 17% unemployment). A human in either seat is not corrected.
+- **Trend growth is 2%** against Australia's 3.2% for 1993 to 2019, so recessions stay more common.
+- **The current account** drifts back into surplus over several decades.
+
 ## Not built yet
 
-- **The shock roller** (milestone 5). `injectShock()` is the hook it will call. Until then the world is
-  quiet unless `engineEvents: true` or a host injects shocks.
 - **Sub-game autopilots.** A site that sends no report is treated as on its baseline.
 - **Award wages into the engine.** `awardWageStep` is published each July for sub-games but is not yet
   staged as `policy.minimumWage`.
