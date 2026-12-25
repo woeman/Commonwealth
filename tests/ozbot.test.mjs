@@ -8,6 +8,7 @@ import { PROFILES } from '../src/engine/params.js';
 import { autoFiscal } from '../src/engine/autofiscal.js';
 import { advanceQuarter } from '../src/ui/command/autogov.js';
 import { SharedEconomy, calendar, engineStart, basketAverage, SITE_IDS, RHO_PER_MEETING } from '../src/ozbot/index.js';
+import { rbaStatement } from '../src/ozbot/rba.js';
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} vs ${b} (tolerance ${tol})`);
@@ -89,7 +90,8 @@ describe('the monthly clock', () => {
   });
 
   test('a committed quarter equals the engine run directly with the same quarterly inputs', () => {
-    const eco = new SharedEconomy({ seed: 9, seats: { treasurer: 'player' } });
+    // balance: 1 leaves out the commodity cycle, which is this layer's own input to the engine (tested below)
+    const eco = new SharedEconomy({ seed: 9, seats: { treasurer: 'player' }, balance: 1 });
     eco.run(12);
     const direct = new Simulation(SharedEconomy.engineScenario(eco.opts));
     for (let t = 1; t <= 4; t++) {
@@ -301,12 +303,14 @@ describe('commodities and weather', () => {
 
 describe('long-run drift (the OzBot-only fix)', () => {
   // The engine's own random events stand in for the future shock roller, as the hardest case.
-  const run = (seed, driftFix) => { const e = new SharedEconomy({ seed, preset: 'steady', engineEvents: true, driftFix }); e.run(480); return e; };
+  // balance: 1 isolates the drift fix. Balance pass 2 adds a debt brake that holds debt down with or without it.
+  const run = (seed, driftFix, balance = 1) => { const e = new SharedEconomy({ seed, preset: 'steady', engineEvents: true, driftFix, balance }); e.run(480); return e; };
   test('with the fix, debt stays bounded over 40 years of shocks; without it, debt climbs', () => {
     const on = [1, 3].map((s) => run(s, true)), off = [1, 3].map((s) => run(s, false));
     const debt = (e) => e.history[e.history.length - 1].debtGDP;
     for (const e of on) assert.ok(debt(e) < 75, 'debt with the fix: ' + debt(e));
     assert.ok(mean(on.map(debt)) < mean(off.map(debt)) - 10, `fix ${on.map(debt)} vs none ${off.map(debt)}`);
+    for (const seed of [1, 3]) assert.ok(debt(run(seed, true, 2)) < 75, 'debt under balance pass 2');
     for (const e of on) near(mean(e.history.slice(60).map((r) => r.cpi)), 2.5, 0.35, 'inflation averages near the target');
   });
   test('in a quiet world the economy sits close to capacity with inflation on target', () => {
@@ -314,6 +318,102 @@ describe('long-run drift (the OzBot-only fix)', () => {
     const h = e.history.slice(60);
     near(mean(h.map((r) => r.outputGap)), 0, 0.4); near(mean(h.map((r) => r.cpi)), 2.5, 0.2); near(mean(h.map((r) => r.unemployment)), 4.5, 0.4);
     assert.ok(h[h.length - 1].debtGDP < 45);
+  });
+});
+
+describe('playtest fixes', () => {
+  test('old games (balance 1) apply a Budget in full on 1 July', () => {
+    const eco = new SharedEconomy({ seed: 3, seats: { treasurer: 'player' }, balance: 1 });
+    eco.setFiscal({ transfersAdj: 0.03 }, { effective: 'budget' });
+    eco.run(9); assert.equal(eco.sim.policy.transfersAdj, 0.03);
+  });
+
+  test('a big Budget and its reversal are phased, and survive a save', () => {
+    const eco = new SharedEconomy({ seed: 3, seats: { treasurer: 'player' } });
+    eco.setFiscal({ purchasesAdj: 0.04 }); eco.run(6);
+    assert.equal(eco.sim.policy.purchasesAdj, 0.01);
+    const copy = SharedEconomy.deserialize(JSON.parse(JSON.stringify(eco.serialize())));
+    copy.run(3); assert.equal(copy.sim.policy.purchasesAdj, 0.015);
+    copy.setFiscal({ purchasesAdj: 0 }); copy.run(3); assert.equal(copy.sim.policy.purchasesAdj, 0.01);
+  });
+
+  test("the Bank's statement quotes the figures on the dials", () => {
+    const eco = new SharedEconomy({ seed: 11 });
+    let checked = 0;
+    eco.run(36, (snap) => {
+      for (const n of eco.newsSince(eco.ms.m).filter((x) => x.kind === 'rba')) {
+        const m = /[Ii]nflation at (\d+\.\d)%/.exec(n.why);
+        if (m) { assert.equal(m[1], snap.national.cpi.toFixed(1), n.why); checked++; }
+        assert.doesNotMatch(n.headline, /basis points/);
+      }
+    });
+    assert.ok(checked >= 20);
+  });
+
+  test('balance 2 opens with expectations near actual inflation; confidence is an index that stays positive', () => {
+    const eco = new SharedEconomy({ seed: 7 }), n = eco.snapshot().national;
+    assert.ok(Math.abs(n.inflationExpectations - n.cpi) < 0.5, `expectations ${n.inflationExpectations} against inflation ${n.cpi}`);
+    const old = new SharedEconomy({ seed: 7, balance: 1 }).snapshot().national;
+    assert.ok(old.inflationExpectations - old.cpi > 1.5, 'old games keep the opening they had');
+    const bad = new SharedEconomy({ seed: 7, seats: { rba: 'player' } });
+    bad.setCashRate(15); bad.injectShock({ id: 'global_financial_crisis', mag: 2, months: 18 });
+    bad.run(24, (snap) => { assert.ok(snap.national.consumerConfidence >= 40); for (const id of SITE_IDS) assert.ok(bad.snapshot(id).region.localConfidence >= 30); });
+  });
+
+  test("the economy's own headlines wait for the final month of the quarter", () => {
+    const eco = new SharedEconomy({ seed: 11, seats: { rba: 'player' } });
+    eco.setCashRate(12);
+    eco.run(36);
+    const own = eco.ms.news.filter((x) => x.kind === 'economy');
+    assert.ok(own.length > 0);
+    for (const x of own) assert.equal(calendar(x.m, eco.opts.start).k, 2, x.headline);
+    assert.ok(!eco.ms.news.some((x) => /^RBA warns/.test(x.headline)));
+  });
+
+  test('a rise with spare capacity says "even though", a cut with spare capacity says "and"', () => {
+    const d = { rate: 5.1, lookedThrough: 0 }, view = { cpi: 4.3, unemployment: 4.9, gapEst: -1, fsi: 0 };
+    assert.match(rbaStatement(d, view, 4.85).why, /above the 2 to 3% target, even though there is spare capacity/);
+    assert.match(rbaStatement(d, view, 4.85).headline, /lifts the cash rate by 0\.25 of a percentage point to 5\.10%/);
+    assert.match(rbaStatement({ ...d, rate: 4.6 }, { ...view, cpi: 2.4 }, 4.85).why, /inside the 2 to 3% target and there is spare capacity/);
+    assert.match(rbaStatement(d, view, 4.85, 'Reserve Bank', { cpi: 3.9, unemployment: 5.2 }).why, /Inflation at 3\.9%.*unemployment at 5\.2%/);
+  });
+});
+
+describe('balance pass 2', () => {
+  const sdOf = (a) => { const mu = mean(a); return Math.sqrt(mean(a.map((x) => (x - mu) ** 2))); };
+  test('new games get the balance settings; balance: 1 is the economy as it was', () => {
+    const now = new SharedEconomy({ seed: 3 }), was = new SharedEconomy({ seed: 3, balance: 1 });
+    assert.equal(now.opts.balance, 2); assert.equal(now.sim.p.niip0, -0.75); assert.equal(was.sim.p.niip0, -0.36);
+    assert.equal(now.opts.noise, 0.7); assert.equal(was.opts.noise, 1);
+    was.run(24); assert.ok(!(was.sim.scenario.scripted || []).some((e) => e.id === 'oz_cycle'));
+  });
+  test('a save from before the pass loads as balance 1 and keeps playing the same game', () => {
+    const a = new SharedEconomy({ seed: 6, balance: 1 }); a.run(7);
+    const save = a.serialize(); delete save.opts.balance; delete save.ms.cycle;
+    const b = SharedEconomy.deserialize(structuredClone(save)); a.run(9); b.run(9);
+    assert.deepEqual(b.history.map((r) => r.cpi), a.history.map((r) => r.cpi));
+  });
+  test('the commodity cycle moves the dollar, survives a save and does not pile up in the script', () => {
+    const a = new SharedEconomy({ seed: 12, preset: 'steady' }), flat = new SharedEconomy({ seed: 12, preset: 'steady', balance: 1 });
+    a.run(100); const b = SharedEconomy.deserialize(structuredClone(a.serialize())); a.run(140); b.run(140); flat.run(240);
+    assert.deepEqual(b.history.map((r) => r.aud), a.history.map((r) => r.aud));
+    assert.ok(a.sim.scenario.scripted.filter((e) => e.id === 'oz_cycle').length <= 2);
+    const sd = sdOf(a.history.map((r) => r.aud)), sd0 = sdOf(flat.history.map((r) => r.aud));
+    assert.ok(sd > 1.2 * sd0 && sd < 0.12, `dollar sd ${sd} against ${sd0} without the cycle`);
+  });
+  test('the current account opens in deficit, as Australia\'s does', () => {
+    const e = new SharedEconomy({ seed: 2 }), seen = []; e.run(48, (snap) => seen.push(snap.external.currentAccountGDP));
+    const ca = mean(seen.slice(6));
+    assert.ok(ca < 0 && ca > -4, 'current account ' + ca);
+  });
+  test('the debt brake: the autopilot Treasurer tightens at high debt even with spare capacity', () => {
+    const e = new SharedEconomy({ seed: 5, init: { debtGDP: 120 } });
+    e.run(36);
+    const budgets = e.ms.treasurer.decisions.map((d) => d.text);
+    assert.ok(budgets.some((t) => /interest bill/.test(t)), budgets.join(' | '));
+    assert.ok((e.ms.fiscal.purchasesAdj || 0) < 0);
+    const old = new SharedEconomy({ seed: 5, init: { debtGDP: 120 }, balance: 1 }); old.run(36);
+    assert.ok(e.history.at(-1).budgetGDP > old.history.at(-1).budgetGDP);
   });
 });
 

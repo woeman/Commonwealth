@@ -109,15 +109,85 @@ repair can start at a gap above -1.5%; the AI Bank learns its neutral rate from 
 With the engine's events switched back on as a stress test (60 years, 3 seeds), debt ends at 42 to 72% of
 GDP with the fix against 96 to 141% without, and inflation averages 2.4 to 2.6%.
 
+Found by play testing and fixed in the same pass (these apply to old games too, as they are wording only):
+
+- The Bank's statement quotes inflation and unemployment as the dials show them that month. It used to quote
+  the Board's own end-of-quarter forecast, which could differ by half a point.
+- A rate rise with spare capacity now reads "even though there is spare capacity", and moves are given as
+  "0.25 of a percentage point" rather than basis points.
+- The engine's "Australia enters recession" headline is reworded when output is still more than 1% above
+  capacity, where two falling quarters are a boom cooling off.
+
+- The economy's own headlines (recession, inflation breakout) wait for the final month of a quarter. They
+  used to be read off the forecast made in months 1 and 2, so a recession could be announced and never happen.
+- "RBA warns dwelling prices..." is attributed to analysts, since a player may be the Governor.
+- "Looking through a supply shock" appears only when inflation is over the band and the Board has not lifted.
+- Consumer confidence is floored at 40 and local confidence at 30 (100 is normal).
+- `eco.liveExportEvents = false` switches off the live-export trade's own random trouble; the hub sets it
+  from its events switch.
+
 What it does not fix: with frequent bad shocks the gap still averages about -0.9%, because no policy
 rule can offset supply shocks that are negative on average. The shock roller (milestone 5) has to be
 balanced so that good and bad events roughly cancel. A human in either seat is not corrected at all:
 running up debt is their call.
 
+## Balance pass 2 (December 2026, OzBot only)
+
+Measured with `ozbot/tools/balance.mjs` (many 40-year games set beside the RBA's series for 1993 to 2019),
+the economy was too jumpy to teach from: two recessions a decade against Australia's 0.3, inflation between
+-2% and 9%, a current account in surplus and climbing, a dollar that hardly moved, and one game in twelve
+ending in a debt spiral. New games now start with `balance: 2`, which switches on everything below. A save
+made earlier has no `balance` in its options and plays on exactly as it did. Standalone Commonwealth and
+the engine's equations are untouched; every change is a parameter passed in, an input injected through the
+engine's own event hook, or code in this folder.
+
+| What | Setting | Why |
+|---|---|---|
+| Engine noise | `BALANCE_NOISE.level` 0.7 (was 1) | At 1, one quiet quarter in eleven shrank from noise alone |
+| Income paid abroad | `niip0` -0.75 | Reproduces Australia's net income deficit of about 3.3% of GDP, so the current account opens in deficit |
+| Dollar into prices | `passThrough` 0.08 (was 0.2) | A 10% fall in the dollar adds a little under 1% to the CPI, not 2%. The engine applies it in one quarter, so a higher value made inflation react before jobs |
+| Rates into the dollar | `psiI` 1.5 (was 3) | A point on the cash rate lifts the dollar 1.5%; RBA estimates are 1 to 2% |
+| Opening state | `balanceInit: { cost: 0.5 }` | Half a point of the opening 3.9% inflation is a one-off cost rise, so households start expecting about 4%, not 5.3% |
+| Terms of trade into the dollar | `psiT` 0.8 | RBA estimates are 0.6 to 0.9 |
+| Rates into spending | `thetaC` 0.45, `thetaI` 1.8, `houseWealthEl` 0.05 | A rate rise was costing four times what the RBA's model says; this takes it to about three times |
+| Commodity cycle | `COMMODITY_CYCLE` | One slow swing (half-life four years, sd 13%) injected as a custom event each quarter, so the terms of trade and the dollar move like real ones |
+| Phased spending | `FISCAL_RAMP` | Spending moves at most 0.5% of GDP a quarter and payments 1%, so a huge Budget and its reversal no longer land in one quarter. Tax rates still change on the day |
+| Debt brake | `debtBrake()` in `treasurer.js` | Above the repair threshold plus 20 points of GDP the AI Treasurer saves 0.3 to 0.5% of GDP a year unless the economy is deep in a hole, and stops adding emergency packages above 110% |
+
+Result on autopilot with the hub's shocks on (40 years x 16 games): growth varies by 1.24 points (was 1.66;
+Australia 1.07), 1.1 recessions a decade (was 2.0), inflation 2.5% inside -0.1 to 5.9, debt ends between 36
+and 65% of GDP (was 43 to 157). The hub's own shock roller was thinned at the same time (see the ozbot
+README).
+
+Found by play testing and fixed in the same pass (these apply to old games too, as they are wording only):
+
+- The Bank's statement quotes inflation and unemployment as the dials show them that month. It used to quote
+  the Board's own end-of-quarter forecast, which could differ by half a point.
+- A rate rise with spare capacity now reads "even though there is spare capacity", and moves are given as
+  "0.25 of a percentage point" rather than basis points.
+- The engine's "Australia enters recession" headline is reworded when output is still more than 1% above
+  capacity, where two falling quarters are a boom cooling off.
+
+- The economy's own headlines (recession, inflation breakout) wait for the final month of a quarter. They
+  used to be read off the forecast made in months 1 and 2, so a recession could be announced and never happen.
+- "RBA warns dwelling prices..." is attributed to analysts, since a player may be the Governor.
+- "Looking through a supply shock" appears only when inflation is over the band and the Board has not lifted.
+- Consumer confidence is floored at 40 and local confidence at 30 (100 is normal).
+- `eco.liveExportEvents = false` switches off the live-export trade's own random trouble; the hub sets it
+  from its events switch.
+
+What it does not fix:
+
+- **Policy is still too strong.** A cash rate one point higher for two years lowers GDP by about 1.7% and
+  lifts unemployment by 0.9 points; the RBA's MARTIN model says 0.5 to 0.8% and 0.3 to 0.4 points. The
+  textbook core of the engine gives about 0.9%. The household cash-flow, housing and floating-dollar
+  modules each add their own channel on top, and those can only be scaled inside `src/engine/ext/`.
+- **Extreme settings run away** (30% inflation, 17% unemployment). A human in either seat is not corrected.
+- **Trend growth is 2%** against Australia's 3.2% for 1993 to 2019, so recessions stay more common.
+- **The current account** drifts back into surplus over several decades.
+
 ## Not built yet
 
-- **The shock roller** (milestone 5). `injectShock()` is the hook it will call. Until then the world is
-  quiet unless `engineEvents: true` or a host injects shocks.
 - **Sub-game autopilots.** A site that sends no report is treated as on its baseline.
 - **Award wages into the engine.** `awardWageStep` is published each July for sub-games but is not yet
   staged as `policy.minimumWage`.

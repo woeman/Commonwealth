@@ -65,17 +65,28 @@ export function learnNeutral(rba, miss) {
 
 const pct = (x) => x.toFixed(2) + '%';
 
-/** A short statement explaining a decision, in plain English. */
-export function rbaStatement(d, view, cashBefore, who = 'Reserve Bank') {
-  const bp = Math.round((d.rate - cashBefore) * 100);
-  const piWord = view.cpi > 3 ? `inflation at ${view.cpi.toFixed(1)}% is above the 2 to 3% target` : view.cpi < 2 ? `inflation at ${view.cpi.toFixed(1)}% is below the 2 to 3% target` : `inflation at ${view.cpi.toFixed(1)}% is inside the 2 to 3% target`;
-  const jobs = view.gapEst > 0.5 ? 'the economy is running above capacity' : view.gapEst < -0.5 ? `there is spare capacity, with unemployment at ${view.unemployment.toFixed(1)}%` : 'the economy is close to capacity';
-  const look = d.lookedThrough > 0.05 ? ' The Board is looking through a temporary supply shock to prices.' : '';
+/**
+ * A short statement explaining a decision, in plain English.
+ * shown (optional): { cpi, unemployment } as published on the dials this month. The Board decides on its
+ * own forecast (view), but a statement that quotes figures must quote the ones the reader can see.
+ */
+export function rbaStatement(d, view, cashBefore, who = 'Reserve Bank', shown = null) {
+  const move = d.rate - cashBefore, bp = Math.round(move * 100);
+  const cpi = shown?.cpi ?? view.cpi, un = shown?.unemployment ?? view.unemployment;
+  const piWord = cpi > 3.05 ? `inflation at ${cpi.toFixed(1)}% is above the 2 to 3% target` : cpi < 1.95 ? `inflation at ${cpi.toFixed(1)}% is below the 2 to 3% target` : `inflation at ${cpi.toFixed(1)}% is inside the 2 to 3% target`;
+  const hot = view.gapEst > 0.5, slack = view.gapEst < -0.5;
+  const jobs = hot ? 'the economy is running above capacity' : slack ? `there is spare capacity, with unemployment at ${un.toFixed(1)}%` : 'the economy is close to capacity';
+  // a rise with spare capacity, or a cut in a hot economy, is despite the second fact, not because of it
+  const against = (bp > 0 && slack) || (bp < 0 && hot);
+  // "looking through" means choosing not to answer a price rise, so it is only said when inflation is over
+  // the band and the Board has not lifted
+  const look = d.lookedThrough > 0.05 && bp <= 0 && cpi > 3.05 ? ' The Board is looking through a temporary supply shock to prices.' : '';
   const stress = view.fsi > 45 ? ' Financial stress is also weighing on the decision.' : '';
+  const size = `${Math.abs(move).toFixed(2)} of a percentage point`;
   let headline;
-  if (bp > 0) headline = `${who} lifts the cash rate ${bp} basis points to ${pct(d.rate)}`;
-  else if (bp < 0) headline = `${who} cuts the cash rate ${-bp} basis points to ${pct(d.rate)}`;
+  if (bp > 0) headline = `${who} lifts the cash rate by ${size} to ${pct(d.rate)}`;
+  else if (bp < 0) headline = `${who} cuts the cash rate by ${size} to ${pct(d.rate)}`;
   else headline = `${who} holds the cash rate at ${pct(d.rate)}`;
-  const why = `${piWord[0].toUpperCase()}${piWord.slice(1)} and ${jobs}.${look}${stress}`;
+  const why = `${piWord[0].toUpperCase()}${piWord.slice(1)}${against ? ', even though' : ' and'} ${jobs}.${look}${stress}`;
   return { headline, why };
 }
