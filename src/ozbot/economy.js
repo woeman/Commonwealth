@@ -56,6 +56,9 @@ export const OZBOT_PARAMS = { spreadMortgage: 1.9 };
  *                the current account opens in surplus and climbs past 8% of GDP; Australia's averages -3.4%.
  *   passThrough  A 10% fall in the dollar lifts the CPI by about 1% over three years (cal: RBA Bulletin),
  *                not 2%. At 0.2 a commodity crash produced a 3-point inflation spike that 2014-16 did not.
+ *                The engine applies it all in the quarter the dollar moves, so 0.08 (0.8% for a 10% fall)
+ *                is used: at 0.12 a rate rise cut inflation before it cut jobs, the reverse of the lesson.
+ *   psiI         A cash rate one point higher lifts the dollar by 1.5%, not 3% (cal: RBA estimates of 1 to 2%).
  *   psiT         The dollar's response to the terms of trade (cal: RBA estimates 0.6 to 0.9).
  *   thetaC, thetaI, houseWealthEl
  *                How hard interest rates hit spending, investment and (through home prices) spending again.
@@ -72,7 +75,7 @@ export const BALANCE_VERSION = 2;
  * from 1993 to 2019.
  */
 export const BALANCE_NOISE = { level: 0.7 };
-export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.12, psiT: 0.8, thetaC: 0.45, thetaI: 1.8, houseWealthEl: 0.05 };
+export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.08, psiT: 0.8, psiI: 1.5, thetaC: 0.45, thetaI: 1.8, houseWealthEl: 0.05 };
 
 /**
  * The commodity cycle (balance pass 2). The engine's own commodity price wanders about 7% either side of
@@ -83,6 +86,7 @@ export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.12, psiT: 0.8, thet
  * income, the Budget, the basket) follows by itself. rho and sd are monthly (log points): a half-life of
  * about four years and a standard deviation of about 13%.
  */
+const CONFIDENCE_FLOOR = 40;
 /**
  * The most that spending and payments can change in one quarter, as a share of GDP (balance pass 2).
  * Payments can be switched on quickly; roads, hospitals and staff cannot.
@@ -96,6 +100,10 @@ export const START_PRESETS = {
     label: 'Real start: Australia at the end of 2026',
     start: { year: 2027, month: 1 },
     init: { inflation: 3.9, unemployment: 4.8, cash: 4.85, debtGDP: 34 },
+    // Balance pass 2: half a point of the opening inflation is a one-off rise in costs in the quarter before play
+    // (energy and insurance bills), not expectations. Without it the engine can only reach 3.9% inflation by
+    // starting households off expecting 4.5 to 5.3%, which no survey shows and which made the staff lift, then cut.
+    balanceInit: { cost: 0.5 },
     params: { e0: 0.665 },          // puts the opening dollar near US$0.68 at a 4.85% cash rate
   },
   steady: {
@@ -156,9 +164,11 @@ export class SharedEconomy {
     this.opts = {
       seed: (opts.seed ?? 20270101) >>> 0, preset: opts.preset || 'real2026', start: { year: start.year, month: start.month },
       balance: opts.balance ?? BALANCE_VERSION,
-      init: { ...preset.init, ...(opts.init || {}) }, params: { ...OZBOT_PARAMS, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_PARAMS : {}), ...preset.params, ...(opts.params || {}) },
+      init: { ...preset.init, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? preset.balanceInit || {} : {}), ...(opts.init || {}) }, params: { ...OZBOT_PARAMS, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_PARAMS : {}), ...preset.params, ...(opts.params || {}) },
       driftFix: opts.driftFix !== false, engineEvents: !!opts.engineEvents, noise: opts.noise ?? ((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_NOISE.level : 1),
     };
+    /** false switches off the live-export trade's own random trouble (a host with events off sets this). Not saved. */
+    this.liveExportEvents = opts.liveExportEvents !== false;
     this.sim = new Simulation(SharedEconomy.engineScenario(this.opts));
     const st = this.sim.state;
     this.ms = {
@@ -203,6 +213,9 @@ export class SharedEconomy {
     stepBasket(ms.basket, -1, this.opts.seed, env.commodityPrice, env.energy);
     this._derive();
   }
+
+  /** Inflation and unemployment exactly as the snapshot publishes them (two decimals), for text that quotes them. */
+  _dials() { return { cpi: round(this.ms.shown.cpi), unemployment: round(this.ms.shown.unemployment) }; }
 
   _viewOf(s, env) {
     return { cpi: s.ind.cpi, piE: s.piE, gapEst: s.gapEst ?? s.gap, gap: s.gap, fsi: s.fsi || 0, moneyGrowth: s.ind.moneyGrowth, ngdpGap: s.ngdpGap ?? 0,
@@ -249,7 +262,7 @@ export class SharedEconomy {
   rbaAdvice() {
     const ms = this.ms;
     const d = rbaDecision(this.sim, ms.rba, ms.view, { stance: ms.rbaStance, driftFix: this.opts.driftFix, lookThrough: this._lookThrough(ms.m + 1), cashNow: ms.cash });
-    return { rate: d.rate, change: round(d.change), neutral: round(d.neutral), meetingIn: monthsToNextMeeting(ms.m, this.opts.start), ...rbaStatement(d, ms.view, ms.cash, 'Staff advice: the Reserve Bank', ms.shown) };
+    return { rate: d.rate, change: round(d.change), neutral: round(d.neutral), meetingIn: monthsToNextMeeting(ms.m, this.opts.start), ...rbaStatement(d, ms.view, ms.cash, 'Staff advice: the Reserve Bank', this._dials()) };
   }
 
   /**
@@ -338,7 +351,7 @@ export class SharedEconomy {
     if (lx.wasShut && !shut) this._news({ kind: 'shock', source: 'Darwin', id: 'live_export_ban', region: 'NT', headline: 'Live cattle exports resume from Darwin', why: 'Demand takes months to recover after a suspension.', major: true }, m);
     lx.wasShut = shut;
     // Rare trade trouble of its own: about one permit cut every eight years and one suspension in thirty. (cal)
-    if (this.opts.liveExportEvents !== false && !shut && m > 6) {
+    if (this.liveExportEvents !== false && !shut && m > 6) {
       const u = uniform(seed, 'ozbot:liveExport:event', m);
       if (u < 1 / 360) this.liveExportShock({ close: true, months: 4 + Math.floor(uniform(seed, 'ozbot:liveExport:len', m) * 4), pct: -30 });
       else if (u < 1 / 360 + 1 / 96 && !lx.shocks.length) this.liveExportShock({ pct: -25, months: 6 });
@@ -470,7 +483,7 @@ export class SharedEconomy {
     ms.spreads = { mortgage: s.mortgage - s.cash, business: s.businessRate - s.cash, deposit: (s.depositRate ?? s.cash - 0.6) - s.cash };
     ms.view = this._viewOf(s, env);
     // the Bank's statement quotes inflation and unemployment as the dials show them this month
-    if (this._rbaNote) { const n = this._rbaNote; if (n.item) n.item.why = rbaStatement(n.d, n.view, n.before, undefined, ms.shown).why; this._rbaNote = null; }
+    if (this._rbaNote) { const n = this._rbaNote; if (n.item) n.item.why = rbaStatement(n.d, n.view, n.before, undefined, this._dials()).why; this._rbaNote = null; }
     // a revision: the picture of this quarter changed materially since last month's solve
     if (cal.k > 0 && before.gdpGrowth !== undefined) {
       const dg = s.ind.gdpGrowth - before.gdpGrowth, dp = s.ind.cpi - before.cpi;
@@ -548,7 +561,7 @@ export class SharedEconomy {
       mortgageRate: mortgage, businessRate: business, depositRate: Math.max(0, ms.cash + ms.spreads.deposit),
       farmRate: business + 0.6, devFinanceRate: business + 2.0,
       realCash: ms.cash - sh.inflationExpectations,
-      consumerConfidence: 100 + 400 * (env.confC - 1) - 3 * (sh.unemployment - sh.naturalRate) - 4 * Math.max(0, sh.cpi - 3) - 2 * (mortgage - yearAgo),
+      consumerConfidence: clamp(100 + 400 * (env.confC - 1) - 3 * (sh.unemployment - sh.naturalRate) - 4 * Math.max(0, sh.cpi - 3) - 2 * (mortgage - yearAgo), CONFIDENCE_FLOOR, 160),   // an index: 100 is normal, the worst surveys on record are near 65
       businessConfidence: 250 * (env.confB - 1) + 5 * sh.outputGap - 2 * (ms.cash - sh.inflationExpectations - p.rNeutralCash),
       fuelPrice: 190 * (0.45 + 0.55 * env.energy * (p.e0 / sh.aud)),
       cpiFood: 0.02 * (food - 100),
@@ -561,6 +574,9 @@ export class SharedEconomy {
     for (const n of solved.news.slice(ms.engineNewsN)) {
       const key = n.t + ':' + n.id;
       if (ms.seenNews[key]) continue;
+      // Months 1 and 2 solve a forecast of the quarter. A "recession" read off a forecast can run while the
+      // dials say otherwise, or never happen at all, so the economy's own headlines wait for the final quarter.
+      if (n.kind === 'endogenous' && cal.k < 2) continue;
       ms.seenNews[key] = 1;
       if (n.kind === 'endogenous' && n.t === 1) continue;   // conditions the game opened with are not news
       let headline = n.headline, why = n.teach || n.body || '';
@@ -569,6 +585,8 @@ export class SharedEconomy {
         headline = 'Output falls for a second quarter, though the economy is still running hot';
         why = 'Two falling quarters is the technical test for a recession, but output is still above what the economy can sustain and unemployment is low. This is a boom cooling off.';
       }
+      // the engine speaks for the Bank; in OzBot a player may be the Governor and has said no such thing
+      if (n.id === 'housing_bubble') headline = 'Analysts warn dwelling prices are well above fundamentals';
       this._news({ kind: n.kind === 'event' ? 'shock' : 'economy', source: n.kind === 'event' ? 'world' : 'economy', id: n.id, headline, why, major: !!n.major }, cal.m);
     }
   }
@@ -628,7 +646,7 @@ export class SharedEconomy {
     return {
       tourism: { domestic: round(100 * seasonal * mood * (active ? 0.7 : 1), 0), inbound: round(100 * Math.sqrt(seasonal) * env.servicesX * env.worldDemand * Math.pow(this.sim.p.e0 / sh.aud, 0.6), 0) },
       labourSupply: round(clamp(100 + 4 * ((st.u ?? sh.unemployment) - sh.naturalRate), 85, 115), 0),
-      localConfidence: round(ms.derived.consumerConfidence + 4 * ((st.gspGrowth ?? sh.gdpGrowth) - sh.gdpGrowth) - 5 * ((st.u ?? sh.unemployment) - sh.unemployment) - (active ? 12 : 0), 0),
+      localConfidence: round(clamp(ms.derived.consumerConfidence + 4 * ((st.gspGrowth ?? sh.gdpGrowth) - sh.gdpGrowth) - 5 * ((st.u ?? sh.unemployment) - sh.unemployment) - (active ? 12 : 0), CONFIDENCE_FLOOR - 10, 170), 0),
     };
   }
 

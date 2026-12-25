@@ -350,6 +350,26 @@ describe('playtest fixes', () => {
     assert.ok(checked >= 20);
   });
 
+  test('balance 2 opens with expectations near actual inflation; confidence is an index that stays positive', () => {
+    const eco = new SharedEconomy({ seed: 7 }), n = eco.snapshot().national;
+    assert.ok(Math.abs(n.inflationExpectations - n.cpi) < 0.5, `expectations ${n.inflationExpectations} against inflation ${n.cpi}`);
+    const old = new SharedEconomy({ seed: 7, balance: 1 }).snapshot().national;
+    assert.ok(old.inflationExpectations - old.cpi > 1.5, 'old games keep the opening they had');
+    const bad = new SharedEconomy({ seed: 7, seats: { rba: 'player' } });
+    bad.setCashRate(15); bad.injectShock({ id: 'global_financial_crisis', mag: 2, months: 18 });
+    bad.run(24, (snap) => { assert.ok(snap.national.consumerConfidence >= 40); for (const id of SITE_IDS) assert.ok(bad.snapshot(id).region.localConfidence >= 30); });
+  });
+
+  test("the economy's own headlines wait for the final month of the quarter", () => {
+    const eco = new SharedEconomy({ seed: 11, seats: { rba: 'player' } });
+    eco.setCashRate(12);
+    eco.run(36);
+    const own = eco.ms.news.filter((x) => x.kind === 'economy');
+    assert.ok(own.length > 0);
+    for (const x of own) assert.equal(calendar(x.m, eco.opts.start).k, 2, x.headline);
+    assert.ok(!eco.ms.news.some((x) => /^RBA warns/.test(x.headline)));
+  });
+
   test('a rise with spare capacity says "even though", a cut with spare capacity says "and"', () => {
     const d = { rate: 5.1, lookedThrough: 0 }, view = { cpi: 4.3, unemployment: 4.9, gapEst: -1, fsi: 0 };
     assert.match(rbaStatement(d, view, 4.85).why, /above the 2 to 3% target, even though there is spare capacity/);

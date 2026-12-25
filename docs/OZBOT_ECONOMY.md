@@ -118,6 +118,14 @@ Found by play testing and fixed in the same pass (these apply to old games too, 
 - The engine's "Australia enters recession" headline is reworded when output is still more than 1% above
   capacity, where two falling quarters are a boom cooling off.
 
+- The economy's own headlines (recession, inflation breakout) wait for the final month of a quarter. They
+  used to be read off the forecast made in months 1 and 2, so a recession could be announced and never happen.
+- "RBA warns dwelling prices..." is attributed to analysts, since a player may be the Governor.
+- "Looking through a supply shock" appears only when inflation is over the band and the Board has not lifted.
+- Consumer confidence is floored at 40 and local confidence at 30 (100 is normal).
+- `eco.liveExportEvents = false` switches off the live-export trade's own random trouble; the hub sets it
+  from its events switch.
+
 What it does not fix: with frequent bad shocks the gap still averages about -0.9%, because no policy
 rule can offset supply shocks that are negative on average. The shock roller (milestone 5) has to be
 balanced so that good and bad events roughly cancel. A human in either seat is not corrected at all:
@@ -137,7 +145,9 @@ engine's own event hook, or code in this folder.
 |---|---|---|
 | Engine noise | `BALANCE_NOISE.level` 0.7 (was 1) | At 1, one quiet quarter in eleven shrank from noise alone |
 | Income paid abroad | `niip0` -0.75 | Reproduces Australia's net income deficit of about 3.3% of GDP, so the current account opens in deficit |
-| Dollar into prices | `passThrough` 0.12 (was 0.2) | A 10% fall in the dollar adds about 1% to the CPI, not 2% |
+| Dollar into prices | `passThrough` 0.08 (was 0.2) | A 10% fall in the dollar adds a little under 1% to the CPI, not 2%. The engine applies it in one quarter, so a higher value made inflation react before jobs |
+| Rates into the dollar | `psiI` 1.5 (was 3) | A point on the cash rate lifts the dollar 1.5%; RBA estimates are 1 to 2% |
+| Opening state | `balanceInit: { cost: 0.5 }` | Half a point of the opening 3.9% inflation is a one-off cost rise, so households start expecting about 4%, not 5.3% |
 | Terms of trade into the dollar | `psiT` 0.8 | RBA estimates are 0.6 to 0.9 |
 | Rates into spending | `thetaC` 0.45, `thetaI` 1.8, `houseWealthEl` 0.05 | A rate rise was costing four times what the RBA's model says; this takes it to about three times |
 | Commodity cycle | `COMMODITY_CYCLE` | One slow swing (half-life four years, sd 13%) injected as a custom event each quarter, so the terms of trade and the dollar move like real ones |
@@ -158,10 +168,18 @@ Found by play testing and fixed in the same pass (these apply to old games too, 
 - The engine's "Australia enters recession" headline is reworded when output is still more than 1% above
   capacity, where two falling quarters are a boom cooling off.
 
+- The economy's own headlines (recession, inflation breakout) wait for the final month of a quarter. They
+  used to be read off the forecast made in months 1 and 2, so a recession could be announced and never happen.
+- "RBA warns dwelling prices..." is attributed to analysts, since a player may be the Governor.
+- "Looking through a supply shock" appears only when inflation is over the band and the Board has not lifted.
+- Consumer confidence is floored at 40 and local confidence at 30 (100 is normal).
+- `eco.liveExportEvents = false` switches off the live-export trade's own random trouble; the hub sets it
+  from its events switch.
+
 What it does not fix:
 
-- **Policy is still too strong.** A cash rate one point higher for two years lowers GDP by about 2% and
-  lifts unemployment by a point; the RBA's MARTIN model says 0.5 to 0.8% and 0.3 to 0.4 points. The
+- **Policy is still too strong.** A cash rate one point higher for two years lowers GDP by about 1.7% and
+  lifts unemployment by 0.9 points; the RBA's MARTIN model says 0.5 to 0.8% and 0.3 to 0.4 points. The
   textbook core of the engine gives about 0.9%. The household cash-flow, housing and floating-dollar
   modules each add their own channel on top, and those can only be scaled inside `src/engine/ext/`.
 - **Extreme settings run away** (30% inflation, 17% unemployment). A human in either seat is not corrected.

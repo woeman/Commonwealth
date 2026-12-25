@@ -78,7 +78,9 @@ export function rbaStatement(d, view, cashBefore, who = 'Reserve Bank', shown = 
   const jobs = hot ? 'the economy is running above capacity' : slack ? `there is spare capacity, with unemployment at ${un.toFixed(1)}%` : 'the economy is close to capacity';
   // a rise with spare capacity, or a cut in a hot economy, is despite the second fact, not because of it
   const against = (bp > 0 && slack) || (bp < 0 && hot);
-  const look = d.lookedThrough > 0.05 ? ' The Board is looking through a temporary supply shock to prices.' : '';
+  // "looking through" means choosing not to answer a price rise, so it is only said when inflation is over
+  // the band and the Board has not lifted
+  const look = d.lookedThrough > 0.05 && bp <= 0 && cpi > 3.05 ? ' The Board is looking through a temporary supply shock to prices.' : '';
   const stress = view.fsi > 45 ? ' Financial stress is also weighing on the decision.' : '';
   const size = `${Math.abs(move).toFixed(2)} of a percentage point`;
   let headline;
