@@ -302,13 +302,14 @@ describe('commodities and weather', () => {
 
 describe('long-run drift (the OzBot-only fix)', () => {
   // The engine's own random events stand in for the future shock roller, as the hardest case.
-  const run = (seed, driftFix) => { const e = new SharedEconomy({ seed, preset: 'steady', engineEvents: true, driftFix }); e.run(480); return e; };
+  // balance: 1 isolates the drift fix. Balance pass 2 adds a debt brake that holds debt down with or without it.
+  const run = (seed, driftFix, balance = 1) => { const e = new SharedEconomy({ seed, preset: 'steady', engineEvents: true, driftFix, balance }); e.run(480); return e; };
   test('with the fix, debt stays bounded over 40 years of shocks; without it, debt climbs', () => {
     const on = [1, 3].map((s) => run(s, true)), off = [1, 3].map((s) => run(s, false));
     const debt = (e) => e.history[e.history.length - 1].debtGDP;
     for (const e of on) assert.ok(debt(e) < 75, 'debt with the fix: ' + debt(e));
-    // the margin was 10 points before balance pass 2, whose debt brake also holds debt down without the fix
-    assert.ok(mean(on.map(debt)) < mean(off.map(debt)) - 5, `fix ${on.map(debt)} vs none ${off.map(debt)}`);
+    assert.ok(mean(on.map(debt)) < mean(off.map(debt)) - 10, `fix ${on.map(debt)} vs none ${off.map(debt)}`);
+    for (const seed of [1, 3]) assert.ok(debt(run(seed, true, 2)) < 75, 'debt under balance pass 2');
     for (const e of on) near(mean(e.history.slice(60).map((r) => r.cpi)), 2.5, 0.35, 'inflation averages near the target');
   });
   test('in a quiet world the economy sits close to capacity with inflation on target', () => {

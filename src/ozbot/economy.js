@@ -57,6 +57,12 @@ export const OZBOT_PARAMS = { spreadMortgage: 1.9 };
  *   passThrough  A 10% fall in the dollar lifts the CPI by about 1% over three years (cal: RBA Bulletin),
  *                not 2%. At 0.2 a commodity crash produced a 3-point inflation spike that 2014-16 did not.
  *   psiT         The dollar's response to the terms of trade (cal: RBA estimates 0.6 to 0.9).
+ *   thetaC, thetaI, houseWealthEl
+ *                How hard interest rates hit spending, investment and (through home prices) spending again.
+ *                At the engine's values a cash rate one point higher for two years cost about 3% of GDP;
+ *                the RBA's own model (MARTIN) says 0.5 to 0.8%. These three bring it to about 2%. The rest
+ *                comes from the household cash-flow, housing and floating-dollar modules stacking on top of
+ *                each other, which cannot be reached from here without changing engine code.
  */
 export const BALANCE_VERSION = 2;
 /**
@@ -66,7 +72,7 @@ export const BALANCE_VERSION = 2;
  * from 1993 to 2019.
  */
 export const BALANCE_NOISE = { level: 0.7 };
-export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.12, psiT: 0.8 };
+export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.12, psiT: 0.8, thetaC: 0.45, thetaI: 1.8, houseWealthEl: 0.05 };
 
 /**
  * The commodity cycle (balance pass 2). The engine's own commodity price wanders about 7% either side of
