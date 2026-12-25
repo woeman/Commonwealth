@@ -100,7 +100,9 @@ export function prepareHousing(prev, ctx, p, pol, env, cal) {
   // semi-log user-cost effect: ~12% higher fundamental price per 1pp lower user cost.
   // (The hyperbolic R/uc form made the fundamental explode as real mortgage rates turned
   // negative: a cash rate of 0.1% tripled it within two years.)
-  let fund = 100 * (R / 100) * Math.exp(-UC_SEMI_EL * (uc - cal.hK)) * Math.pow(capacity, 0.5) * env.housing;
+  // ctx.rateChannels.prices (opt-in, OzBot) scales the user-cost effect on prices; 1 when unset
+  const kPrice = ctx.rateChannels?.prices ?? 1;
+  let fund = 100 * (R / 100) * Math.exp(-UC_SEMI_EL * kPrice * (uc - cal.hK)) * Math.pow(capacity, 0.5) * env.housing;
   fund *= 1 + pol.fhbGrant * 0.0012;        // demand subsidies capitalise into prices
   if (pol.foreignBuyerBan) fund *= 0.985;
   fund *= 1 + 0.004 * (pol.qe || 0);        // QE / asset-price channel
@@ -126,7 +128,9 @@ export function prepareHousing(prev, ctx, p, pol, env, cal) {
   const gapStock = expectedNeed - S - pipeSum;
   const normalStarts = dep * S + Math.max(0, hhG) / (1 - BASE_VAC / 100);
   // developer finance and business confidence scale the flow of starts (not the desired stock)
-  const rawStarts = (normalStarts + 0.05 * gapStock) * Math.pow(creditFactor, 0.5) * env.confB;
+  // ctx.rateChannels.building (opt-in, OzBot) scales the speed of stock-gap closing; 1 when unset
+  const kBuild = ctx.rateChannels?.building ?? 1;
+  const rawStarts = (normalStarts + 0.05 * kBuild * gapStock) * Math.pow(creditFactor, 0.5) * env.confB;
   // work already committed means starts cannot fall below a fifth of the replacement-and-growth rate
   const startsTarget = Math.max(0.2 * normalStarts, 0.002, rawStarts);
   const IdwTarget = startsTarget * cal.costPerDwelling0 * (Cc / ctx.Pe);

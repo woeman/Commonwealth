@@ -67,7 +67,7 @@ export const OZBOT_PARAMS = { spreadMortgage: 1.9 };
  *                comes from the household cash-flow, housing and floating-dollar modules stacking on top of
  *                each other, which cannot be reached from here without changing engine code.
  */
-export const BALANCE_VERSION = 2;
+export const BALANCE_VERSION = 3;
 /**
  * Engine noise for new games. At 1 a quiet economy's quarterly growth has a standard deviation of 0.37
  * points around a 0.5 point trend, so one quarter in eleven is negative and a "recession" (two in a row)
@@ -76,6 +76,21 @@ export const BALANCE_VERSION = 2;
  */
 export const BALANCE_NOISE = { level: 0.7 };
 export const BALANCE_PARAMS = { niip0: -0.75, passThrough: 0.08, psiT: 0.8, psiI: 1.5, thetaC: 0.45, thetaI: 1.8, houseWealthEl: 0.05 };
+/**
+ * Balance pass 3 (December 2026): how hard a rate rise hits. Games started from here (opts.balance 3) get
+ * these on top of balance pass 2; a balance 2 save keeps playing as it was.
+ *   RATE_CHANNELS  Opt-in scalings inside the engine (profile.rateChannels, read only with
+ *                  profile.subgameFeedback, so standalone Commonwealth is untouched). Each is the share of
+ *                  the engine's own strength that OzBot keeps:
+ *     cashFlow   higher mortgage payments cutting household spending (engine/sim.js mpcEffective)
+ *     building   how fast builders cut starts when the dwelling stock is ahead of demand (engine/housing.js)
+ *     prices     the pull of mortgage rates on home prices (engine/housing.js)
+ *   BALANCE_PARAMS_3  thetaC and thetaI a step lower again.
+ * Measured, cash rate one point higher for two years: GDP -0.8% (was -1.7%), unemployment +0.45 points (was
+ * +0.9), home prices -5% (was -10%). The RBA's model (MARTIN) says GDP -0.5 to -0.8%, unemployment +0.3 to +0.4.
+ */
+export const RATE_CHANNELS = { cashFlow: 0.25, building: 0.25, prices: 0.4 };
+export const BALANCE_PARAMS_3 = { thetaC: 0.35, thetaI: 1.2 };
 
 /**
  * The commodity cycle (balance pass 2). The engine's own commodity price wanders about 7% either side of
@@ -153,7 +168,7 @@ export class SharedEconomy {
    *   engineEvents: false          true lets the engine roll its own random events (for testing and demos
    *                                until the OzBot shock roller exists). The design default is false.
    *   noise                        engine noise level (default 1)
-   *   balance                      1 = the economy as it was before balance pass 2 (old saves); default 2
+   *   balance                      1 = the economy as it was before balance pass 2 (old saves), 2 = before pass 3; default 3
    * }
    */
   constructor(opts = {}) {
@@ -164,7 +179,7 @@ export class SharedEconomy {
     this.opts = {
       seed: (opts.seed ?? 20270101) >>> 0, preset: opts.preset || 'real2026', start: { year: start.year, month: start.month },
       balance: opts.balance ?? BALANCE_VERSION,
-      init: { ...preset.init, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? preset.balanceInit || {} : {}), ...(opts.init || {}) }, params: { ...OZBOT_PARAMS, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_PARAMS : {}), ...preset.params, ...(opts.params || {}) },
+      init: { ...preset.init, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? preset.balanceInit || {} : {}), ...(opts.init || {}) }, params: { ...OZBOT_PARAMS, ...((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_PARAMS : {}), ...((opts.balance ?? BALANCE_VERSION) >= 3 ? BALANCE_PARAMS_3 : {}), ...preset.params, ...(opts.params || {}) },
       driftFix: opts.driftFix !== false, engineEvents: !!opts.engineEvents, noise: opts.noise ?? ((opts.balance ?? BALANCE_VERSION) >= 2 ? BALANCE_NOISE.level : 1),
     };
     /** false switches off the live-export trade's own random trouble (a host with events off sets this). Not saved. */
@@ -191,7 +206,7 @@ export class SharedEconomy {
   static engineScenario(o) {
     return {
       id: 'ozbot', title: 'OzBot shared economy', profile: 'commonwealth',
-      profileOverrides: { randomEvents: !!o.engineEvents, subgameFeedback: true, noise: o.noise ?? 1 },
+      profileOverrides: { randomEvents: !!o.engineEvents, subgameFeedback: true, noise: o.noise ?? 1, ...((o.balance ?? 1) >= 3 ? { rateChannels: { ...RATE_CHANNELS } } : {}) },
       seed: o.seed, start: engineStart(o.start), init: o.init, params: o.params,
       policy: { rbaMode: 'player' },
     };
